@@ -968,3 +968,34 @@ def test_t2_budget_termination(tmp_path):
     doc = json.loads(out.read_text(encoding="utf-8"))
     assert doc["termination"]["cumulative_calls"] == 11 * 165
     assert "T2" in doc["termination"]["triggered"]
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 누적 드리프트 — 직전 대비 게이트가 놓치는 경로를 풀 전체 전선은 놓치지 않는다
+# ══════════════════════════════════════════════════════════════════════════════
+def _drift_chain(n: int = 10) -> dict:
+    """recall 은 매 단계 4% 악화(직전과 CI 겹침), precision 은 6% 개선(직전과 CI 분리)."""
+    out = {}
+    for k in range(n + 1):
+        r, p = 0.90 * 0.96 ** k, 0.30 * 1.06 ** k
+        out[f"c{k:03d}"] = cand(f"c{k:03d}", r, p, [r - 0.03, r + 0.03], [p - 0.005, p + 0.005],
+                                generation=k)
+    return out
+
+
+def test_cumulative_drift_keeps_first_run_and_reports_regression():
+    pool = _drift_chain()
+    ids = sorted(pool)
+    # 전제: 직전 대비로만 보면 매 단계 "악화 확정 없음 + 한 축 개선 확정" — 2점 게이트가 10번 통과시키는 형태
+    for a, b in zip(ids, ids[1:]):
+        assert mf.cmp_axis(pool[b], pool[a], "recall", QID) == 0
+        assert mf.cmp_axis(pool[b], pool[a], "precision", QID) == 1
+        assert not mf.dominates(pool[b], pool[a], QID)      # 그래도 직전을 밀어내지 못한다
+    res = mf.compute_front(pool, QID)
+    assert "c000" in res["front"] and res["uncovered"] == []
+    # 첫 실행 대비로는 recall 악화가 확정으로 보고된다 (트레이드오프이지 개선이 아님)
+    assert mf.cmp_axis(pool[ids[-1]], pool["c000"], "recall", QID) == -1
+    assert mf.relation(pool[ids[-1]], pool["c000"], QID) == "트레이드오프(비지배)"
+    # 전선 상한(8)으로 솎아내도 recall 끝점인 첫 실행은 남는다
+    kept, pruned, stop = mf.prune_front(res["front"], res["pool"], QID)
+    assert stop is None and "c000" in kept and len(kept) <= mf.FRONT_CAP
