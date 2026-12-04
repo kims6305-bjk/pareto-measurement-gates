@@ -1,5 +1,7 @@
 # pareto-measurement-gates — 자기개선을 채택할지 판정하는 게이트와 그 계측 규율
 
+> **EN:** A gate that decides whether to adopt a self-improvement candidate by its Pareto front (quality vs. cost), plus the measurement discipline behind it: pre-registration, instrument checks and absence proofs.
+
 [English](README.en.md) | **한국어** | [中文](README.zh-CN.md)
 
 > 🧭 **복수 에이전트 스킬 모음:** 언제 어떤 스킬을 쓸지, 쓰지 않을지, 산출물과 실제 경로를 [`SKILLS.md`](SKILLS.md)에서 한눈에 확인하세요.
