@@ -47,7 +47,8 @@ if "--selftest" in sys.argv:
 files = [f for f in P.rglob("*")
          if f.is_file() and f.suffix in EXT and ".git" not in f.parts
          and ".venv" not in f.parts
-         and f.name not in SELF]
+         and f.name not in SELF
+         and f.name not in ("LICENSE", "NOTICE")]  # 권리자 표기(라이선스 법적 고지)는 의도적 — 익명화 대상 아님
 
 hits = {}
 for f in files:

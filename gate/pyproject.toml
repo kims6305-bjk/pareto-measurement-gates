@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Fail-closed 4단계 인용 검증 게이트 (Phase 0 골격) — K-IFRS 인용 QA 리플렉션 프로브용"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "LicenseRef-kims6305-SAL-NC-1.0 (see ../LICENSE)" }
+license = { text = "LicenseRef-SAL-NC-1.0 (see ../LICENSE)" }
 dependencies = [
     "openpyxl>=3.1.5",
 ]
