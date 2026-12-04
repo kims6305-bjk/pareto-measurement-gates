@@ -1,0 +1,16 @@
+pareto-measurement-gates
+Copyright (c) 2026 kims6305-bjk — https://github.com/kims6305-bjk/pareto-measurement-gates
+License: kims6305-bjk Source-Available Non-Commercial License 1.0 (see LICENSE). Not open source.
+
+- OK: read, personal/non-commercial use, fork on GitHub, pull requests.
+- Not OK without written permission: commercial use, redistribution outside a GitHub fork,
+  AI training/dataset collection, removing this notice.
+- Re-implementations made with access to this source are derivatives and must credit:
+  "Based on https://github.com/kims6305-bjk/pareto-measurement-gates by kims6305-bjk"
+- 요약: 열람·비상업 사용·GitHub 포크 OK / 상업 이용·포크 밖 재배포·AI 학습 수집은 사전 서면 허락 필요.
+  이 소스를 참고한 재구현은 파생물로 보며 위 출처 표기가 필요합니다.
+- Copies obtained before 2026-12-05 keep the license they were obtained under.
+- Commercial licensing: kims6305@naver.com
+
+Contributions by other contributors (e.g. PyGuy2) were made under the MIT License and
+remain under MIT for those contributions.

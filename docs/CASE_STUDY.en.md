@@ -6,7 +6,7 @@
 > design rationale, the failures, and the adjudication process in order; for the summary of
 > results, see the [README](../README.md).
 
-**Repo**: the repo this document belongs to (MIT, README [KO](../README.md) / [EN](../README.en.md) / [ZH](../README.zh-CN.md))
+**Repo**: the repo this document belongs to (source-available, non-commercial, README [KO](../README.md) / [EN](../README.en.md) / [ZH](../README.zh-CN.md))
 **Scale**: 37 commits in one day, 2,145 LLM calls
 **One line**: the author built a verification instrument, its own gate ruled that the instrument
 should be discarded, four experiment stages then failed in a row, and at the end the gate caught
@@ -635,7 +635,7 @@ ambiguous ones to raise the number is exactly what this project set out not to d
 
 ## 10. Final Deliverables
 
-- **Public repo**: the repo this document belongs to (MIT, README KO/EN/ZH)
+- **Public repo**: the repo this document belongs to (source-available, non-commercial, README KO/EN/ZH)
 - 4 reusable gates: instrument check / exhaustive anonymization scan / README structure comparison / numeric preservation check
 - 3 validated domains: Korean accounting / English biomedical / Korean everyday text
 - All pre-registration documents are **committed before execution**, and the commit order is verifiable from the git history

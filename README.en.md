@@ -752,7 +752,7 @@ random-mixture control** ("random mixture also traces the line segment").
 
 ## License and data provenance
 
-- **Code, skill, and documentation: MIT** — free to use, modify, and redistribute
+- **Code, skill, and documentation:** Source-available, non-commercial — see [LICENSE](LICENSE) and [NOTICE](NOTICE). GitHub forks and pull requests are welcome; commercial use and redistribution outside a GitHub fork need written permission. Copies obtained before 2026-12-05 stay under MIT.
   with no domain restrictions.
 - The bundled question set (`ab/ab_questions_FROZEN.json`) was generated solely
   from **publicly available paragraphs of Korean International Financial

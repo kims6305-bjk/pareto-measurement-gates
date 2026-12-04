@@ -1,21 +1,46 @@
-MIT License
+kims6305-bjk Source-Available Non-Commercial License 1.0
+Copyright (c) 2026 kims6305-bjk. All rights reserved.
+Project: https://github.com/kims6305-bjk/pareto-measurement-gates
 
-Copyright (c) 2026 probe-graph contributors
+This is NOT an open-source license. The source is published so it can be read,
+tried and improved through GitHub forks.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+1. PERMITTED
+   a. Read the source, and install, run and modify it for personal,
+      educational, research or other non-commercial purposes.
+   b. Fork this repository on GitHub and modify your fork, provided the fork
+      keeps this LICENSE, the NOTICE file and the copyright lines unchanged,
+      stays linked to this repository as a GitHub fork, and is not offered
+      under other terms. Pull requests back to this repository are welcome.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+2. NOT PERMITTED without prior written permission from the copyright holder
+   a. Commercial use: using the software or anything derived from it for
+      commercial advantage, including in a product or service that is sold,
+      licensed, hosted for customers or otherwise used to earn revenue.
+   b. Copying, re-publishing, mirroring, redistributing or selling the
+      software, or any substantial part of it, outside a GitHub fork allowed
+      in 1(b).
+   c. Collecting this repository or its contents into datasets, or using them
+      to train or fine-tune AI models.
+   d. Removing or altering this LICENSE, the NOTICE or copyright lines, or
+      presenting the software as your own work.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+3. RE-IMPLEMENTATIONS
+   Software that a person or AI system produced with access to this
+   repository (reading it counts as access), and that reproduces its
+   structure, workflows, gates or documented procedures, is treated as a
+   derivative of this software. Such a derivative is subject to sections 1
+   and 2 and must carry the attribution:
+   "Based on https://github.com/kims6305-bjk/pareto-measurement-gates by kims6305-bjk".
+
+4. EARLIER VERSIONS AND THIRD-PARTY PARTS
+   Copies obtained before 2026-12-05 keep the license they were obtained under
+   (for example MIT) for those copies. Third-party components and contributions listed
+   in NOTICE keep their own licenses.
+
+5. Using, cloning or forking this repository means you accept these terms.
+   Any breach ends your permissions under this license automatically.
+
+6. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND. IN NO EVENT
+   SHALL THE AUTHOR BE LIABLE FOR ANY CLAIM, DAMAGES OR LOSS, INCLUDING DATA
+   LOSS OR FINANCIAL LOSS, ARISING FROM THE SOFTWARE OR ITS USE.
