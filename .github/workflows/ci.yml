@@ -3,25 +3,7 @@ name: gate-tests
 on:
   push:
     branches: [main]
-    paths:
-      - "gate/**"
-      - "ab/**"
-      - "skill-custody/**"
-      - "skill-pareto/**"
-      - "docs/**"
-      - "README*.md"
-      - "SKILLS.md"
-      - ".github/workflows/ci.yml"
   pull_request:
-    paths:
-      - "gate/**"
-      - "ab/**"
-      - "skill-custody/**"
-      - "skill-pareto/**"
-      - "docs/**"
-      - "README*.md"
-      - "SKILLS.md"
-      - ".github/workflows/ci.yml"
 
 jobs:
   pytest:
