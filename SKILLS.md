@@ -43,3 +43,5 @@ Recommended boundary: a judge evaluates, custody verifies the evidence lineage, 
 ## Release-reference synchronization
 
 This index intentionally links only repository paths that exist in the current tree. After a tag or release is actually published, add its immutable tag and commit reference here and in all three README files in one change; do not predeclare release URLs.
+
+Current published release: [`v1.2.1`](../../releases/tag/v1.2.1) — tag commit `8524d9ceda7da1d527ba37de0f05ada82937cdf9`.
