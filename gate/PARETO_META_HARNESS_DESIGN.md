@@ -1522,7 +1522,7 @@ K-IFRS 공개 기준서 문단 기반이고(README 라이선스 절), 옆방 검
 |---|---|
 | 대상 확장자 | `.md .py .json .sh .yml .yaml .txt .jsonl .toml` (`EXT`) |
 | 스캔 범위 | 레포 루트 `rglob("*")` **전수**. `.git` / `.venv` 제외 |
-| 단어장 | `BAD` (부분 일치, 대소문자 무시) + `BAD_STRICT` (문맥 한정 정규식) = 총 26개 |
+| 단어장 | 레포 밖 로컬 파일(`ANON_BLOCKLIST`, 줄당 정규식) — 단어장 자체가 식별자라 공개하지 않는다 |
 | 단어장의 성격 | 사람 식별자(계정·이름·호칭), **워크스페이스 경로 토큰**, 내부 스킬명, 메신저명, 상장사명 |
 | 자기 제외 | `SELF = {anonymize_check.py, readme_parity_check.py, readme_numbers_check.py}` — 검사기 자신이 단어장을 담고 있어 제외하지 않으면 영원히 0건이 안 된다 |
 | 게이트 방식 | 누출 1건 이상이면 `exit 1` → push 차단 |

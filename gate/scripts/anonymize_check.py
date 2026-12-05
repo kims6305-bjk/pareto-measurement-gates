@@ -3,6 +3,7 @@
 부분 grep이 아니라 단어장 rglob 전수검사. "0건 ✅"가 나와야 push 가능.
 실측 교훈: 코드 주석·docstring이 최다 누출 경로다.
 """
+import os
 import re
 import subprocess
 import sys
@@ -10,20 +11,17 @@ from pathlib import Path
 
 P = Path(__file__).resolve().parents[2]
 
-BAD = [
-    "bjkim", "유성", "회계사", "세무사", "카카오", "openclaw", r"\.hermes",
-    "kims6305", "아빠",
-    "텔레그램", "telegram", "live-bot-safe", "citation-audit-shadow",
-    "accountant-", "tax-yuseong", "secretary-", "kalkim", "kbj20514",
-]
-# 회사명은 단어 경계를 요구한다. 짧은 한글 회사명(전방·경방)은 일반 용어
-# (전방/후방, anterior 번역어 등)와 충돌하므로 문맥 한정 패턴으로만 잡는다.
-# 실측 오탐: 생의학 근거의 "전방 막(anterior membrane)"이 회사명으로 걸렸다.
-BAD_STRICT = [
-    r"디아이동일", r"일신방직",
-    r"\(주\)\s*경방", r"경방\s*\(주\)", r"주식회사\s*경방",
-    r"\(주\)\s*전방", r"전방\s*\(주\)", r"주식회사\s*전방",
-]
+# 실제 단어장(사람·회사·계정 식별자)은 공개 레포에 두지 않는다 — 단어장 자체가 누출이다.
+# 로컬 파일(줄당 정규식 1개, '#' 주석)을 ANON_BLOCKLIST 환경변수로 지정한다.
+# 짧은 한글 고유명사는 일반 용어와 충돌하므로 문맥 한정 정규식으로 적는다.
+BAD = [r"NEGATIVE_CONTROL_LEAK"]
+_bl = os.environ.get("ANON_BLOCKLIST")
+if _bl:
+    BAD += [l.strip() for l in Path(_bl).read_text(encoding="utf-8").splitlines()
+            if l.strip() and not l.lstrip().startswith("#")]
+else:
+    print("⚠️ ANON_BLOCKLIST 미지정 — 기본 패턴만 검사(공개 CI용). push 전에는 로컬 단어장으로 실행할 것")
+BAD_STRICT: list[str] = []
 EXT = {".md", ".py", ".json", ".sh", ".yml", ".yaml", ".txt", ".jsonl", ".toml",
        ".html", ".css", ".svg"}  # 도식 HTML도 픽셀로 렌더돼 나가므로 스캔 대상
 # 검사·검수 스크립트는 경로/단어장 자체를 코드에 담으므로 스캔 대상에서 제외한다.
@@ -33,11 +31,11 @@ if "--selftest" in sys.argv:
     # 실제 스캔 경로에 누출 파일을 넣어 exit 1과 위치 검출을 확인한 뒤 반드시 제거한다.
     probe = P / "_anonymize_negative_control.md"
     try:
-        probe.write_text("negative control: bjkim\n", encoding="utf-8")
+        probe.write_text("negative control: NEGATIVE_CONTROL_LEAK\n", encoding="utf-8")
         r = subprocess.run([sys.executable, str(Path(__file__).resolve())],
                            capture_output=True, text=True, timeout=30)
         text = r.stdout + r.stderr
-        if r.returncode != 1 or "_anonymize_negative_control.md" not in text or "bjkim" not in text:
+        if r.returncode != 1 or "_anonymize_negative_control.md" not in text or "NEGATIVE_CONTROL_LEAK" not in text:
             print("🔴 anonymize selftest FAIL — injected leak was not blocked")
             sys.exit(2)
         print("anonymize selftest PASS — injected leak blocked (exit 1)")
