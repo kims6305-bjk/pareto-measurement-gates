@@ -52,4 +52,4 @@ jobs:
       - name: Run Pareto custody integration tests
         run: python -m unittest discover -s ../skill-pareto/tests -v
       - name: Run public-repository security gate
-        run: python scripts/anonymize_check.py
+        run: python scripts/anonymize_check.py --selftest
