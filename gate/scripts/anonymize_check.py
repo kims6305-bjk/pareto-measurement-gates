@@ -52,7 +52,8 @@ hits = {}
 for f in files:
     try:
         txt = f.read_text(encoding="utf-8", errors="ignore")
-    except Exception:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001 — unreadable file blocks the gate (fail-closed)
+        hits.setdefault("<unreadable>", []).append(f"{f.relative_to(P)}: {type(e).__name__}")
         continue
     for w in BAD + BAD_STRICT:
         for m in re.finditer(w, txt, re.I):
