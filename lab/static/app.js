@@ -1110,7 +1110,7 @@ async function renderLedger() {
         h("td", { class: "mono" + (same ? " faint" : ""), title: at + " KST", text: at }),
         h("td", null, h("strong", { text: EVENT[e.type] || e.type }),
           e.type === "decision" ? h("small", { class: "dim", text: " " + ACTION[e.payload.action] + " — " + e.payload.reason }) : null,
-          h("small", { class: "dim", text: " · " + e.actor })),
+          h("small", { class: "dim", text: " · " + (e.actor === "agent" ? "에이전트" : e.actor) })),
         h("td", { class: "mono", text: e.config_id || "—" }),
         h("td", null, vd ? h("span", { class: "v-" + vd.cls }, icon({ status: "measured", verdict: e.verdict }), vd.name) : h("span", { class: "dim", text: "—" })),
         h("td", { class: "mono chain-link", title: `이전 ${e.prev_sha256}\n이 줄 ${e.event_sha256}`, text: e.prev_sha256.slice(0, 6) + "… → " + e.event_sha256.slice(0, 6) + "…" }),
@@ -1298,7 +1298,7 @@ async function renderIntake() {
   const pv = await api(here + "/preview");
   const llm = pv.llm, settings = h("a", { href: "#/settings", text: "LLM 설정 열기" });
   // 보낼 수 있는 상태인가는 서버가 정한다. 여기서는 그 이유를 글로 보여 줄 뿐이다
-  const blocked = !llm.configured ? ["LLM 연결이 설정되지 않았습니다. ", settings]
+  const blocked = !llm.configured ? ["LLM 연결이 설정되지 않았습니다. ", settings, " · 설정 없이 넣으려면 아래 \"에이전트로 직접 추정 넣기\"를 보세요."]
     : llm.remote && !llm.remote_confirmed ? [`보낼 곳(${llm.host})이 이 기기 밖입니다. 원격 전송을 확인하기 전에는 아무것도 보내지 않습니다. `, settings]
       : !pv.has_baseline ? ["기준선의 측정값이 없습니다. 현재 시스템을 먼저 제출해야 추정할 수 있습니다. ", h("a", { href: `#/d/${enc(S.ds)}/submit`, text: "측정 제출" })] : null;
   const title = h("input", { type: "text", maxlength: 80, autocomplete: "off" });
@@ -1349,11 +1349,20 @@ async function renderIntake() {
     tab = key; pastePane.hidden = key !== "paste"; repoPane.hidden = key !== "github";
     e.currentTarget.parentNode.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", b === e.currentTarget ? "true" : "false"));
   }, text: label });
+  // 에이전트 직접 추정: lab 이 LLM 을 부르지 않는 경로. 주소는 이 페이지가 열린 자리 기준으로 채운다
+  const estimates = new URL(`api/datasets/${enc(S.ds)}/estimates`, document.baseURI).href;
+  const agent = h("details", { class: "pair", open: !llm.configured }, h("summary", { text: "에이전트로 직접 추정 넣기 (LLM 설정 없이)" }),
+    h("p", { class: "dim", text: "Claude Code·Hermes 같은 에이전트를 쓰고 있다면 LLM 설정 없이도 됩니다. 에이전트가 지시를 읽고 추정을 만들어 넣습니다. 추정 모델은 사용자가 쓰는 에이전트의 모델이고 기본값이 없으니, 넣을 때 모델 이름을 적습니다." }),
+    h("ul", { class: "notes" },
+      h("li", null, "지시·출력 스키마·자료 읽기: ", h("code", { text: "GET " + estimates + "/brief" })),
+      h("li", null, "추정 넣기: ", h("code", { text: "POST " + estimates }))),
+    h("p", { class: "dim", text: "이렇게 넣은 추정도 지도에 속 빈 점으로만 놓이고, 원장에는 에이전트가 넣은 것으로 남습니다." }));
   const form = h("form", { class: "card page", novalidate: true, onsubmit: (e) => { e.preventDefault(); send(); } },
     h("h1", { text: "후보 투입 — " + plain(ds.title) }),
     h("p", { class: "dim", text: "LLM이 판정 축의 범위를 추정합니다. 추정은 지도에 속 빈 점으로만 놓이고, 아무것도 채택하거나 탈락시키지 않습니다. 판정은 실측을 제출해야 납니다. 참고 필드(레이더)는 추정하지 않습니다." }),
     blocked ? h("p", { class: "strip warn" }, blocked)
       : h("p", { class: "dim" }, `보낼 곳: ${llm.host} (${llm.remote ? "이 기기 밖 · 전송 확인됨" : "이 기기 안"}) · 모델 ${llm.model} · `, h("a", { href: "#/settings", text: "LLM 설정" })),
+    agent,
     h("details", { class: "pair" }, h("summary", { text: "LLM에 보내는 것과 보내지 않는 것" }),
       h("ul", { class: "notes" },
         h("li", { text: `판정 축 정의 ${pv.send.axes.length}개 (이름·분자·분모·설명)` }),
@@ -1385,7 +1394,12 @@ async function renderSettings(note) {
     errBox.hidden = true;
     const body = { base_url: base.value.trim(), model: model.value.trim(), confirm_remote: confirm.checked };
     if (key.value) body.api_key = key.value; else if (clear.checked) body.api_key = "";
-    try { await api("api/settings", body); say("설정을 저장했습니다"); await renderSettings("저장했습니다."); } catch (e) { showError(form, e, errBox); }
+    try {
+      const saved = await api("api/settings", body);
+      // 주소가 이 기기 밖의 다른 곳으로 바뀌면 서버가 저장된 키를 지운다. 지워졌는지는 응답으로만 안다
+      const dropped = s.sources.api_key === "file" && !saved.key_set && !("api_key" in body);
+      say("설정을 저장했습니다"); await renderSettings(dropped ? "저장했습니다. 주소가 바뀌어 저장된 키를 지웠습니다. 새 주소용 키를 적어 주세요." : "저장했습니다.");
+    } catch (e) { showError(form, e, errBox); }
   };
   const test = async () => {
     errBox.hidden = true;
@@ -1405,7 +1419,7 @@ async function renderSettings(note) {
     h("p", { class: "dim", text: "후보 투입의 추정에만 씁니다. OpenAI 호환 chat/completions 엔드포인트 하나를 받습니다. 판정에는 LLM을 쓰지 않습니다." }),
     h("p", { class: "strip" + (s.remote && !s.remote_confirmed ? " warn" : ""), text: state }),
     h("fieldset", null, h("legend", { text: "연결" }),
-      field("엔드포인트 주소", base, "chat/completions 앞까지 적습니다. 이 기기 밖의 주소는 https만 받습니다." + fromEnv("base_url")),
+      field("엔드포인트 주소", base, "chat/completions 앞까지 적습니다. 이 기기 밖의 주소는 https만 받습니다. 이 기기 밖의 다른 주소로 바꾸면 저장된 키는 지워지니, 그 주소용 키를 아래에 같이 적으세요." + fromEnv("base_url")),
       field("모델", model, "엔드포인트가 아는 모델 이름." + fromEnv("model")),
       field("API 키", key, "이 기기의 파일(권한 0600)에만 저장하고 화면에 다시 보여 주지 않습니다. 비워 두면 저장된 키를 그대로 씁니다." + fromEnv("api_key")),
       s.sources.api_key === "file" ? h("label", { class: "check" }, clear, "저장된 키 지우기") : null),

@@ -203,7 +203,11 @@ class Settings:
         with self._lock:
             f = self._file()
             if "base_url" in body:
-                f["base_url"] = check_url(body["base_url"]) if body["base_url"] != "" else ""
+                old = f.get("base_url", "")
+                f["base_url"] = new = check_url(body["base_url"]) if body["base_url"] != "" else ""
+                # 저장된 키는 옛 주소용이다. 이 기기 밖의 다른 주소로 바뀌면 따라 보내지 않고 지운다
+                if new != old and new and not is_loopback(new) and "api_key" not in body:
+                    f.pop("api_key", None)
             if "model" in body:
                 f["model"] = store._text(body["model"], "model", code, 0, 120).strip()
             if "api_key" in body:

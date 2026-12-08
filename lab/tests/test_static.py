@@ -492,6 +492,23 @@ class V2Screens(unittest.TestCase):
         for word in ("VERDICT", "live.", "verdictOf"):
             self.assertNotIn(word, card)
 
+    def test_agent_estimate_guide_and_key_drop_notice(self):
+        """에이전트 직접 추정 안내(투입 화면)와 원격 주소 변경 시 키 삭제 안내(설정 화면)."""
+        js = read("app.js")
+        intake = js[js.index("async function renderIntake("):js.index("// ── LLM 설정 화면")]
+        self.assertIn("new URL(`api/datasets/${enc(S.ds)}/estimates`, document.baseURI).href", intake)
+        self.assertIn('"GET " + estimates + "/brief"', intake)     # 두 경로를 그 Dataset id 로 채워 보인다
+        self.assertIn('"POST " + estimates', intake)
+        self.assertIn("기본값이 없으니", intake)                    # 추정 모델은 사용자의 에이전트 모델
+        self.assertIn('open: !llm.configured', intake)             # LLM 미설정이면 펼쳐서 보인다
+        blocked = intake[intake.index("const blocked = !llm.configured ?"):intake.index(": llm.remote &&")]
+        self.assertIn("에이전트로 직접 추정 넣기", blocked)          # 막힌 문구에 대안이 함께 나온다
+        self.assertEqual(intake.count("에이전트로 직접 추정 넣기"), 2)
+        self.assertIn('(e.actor === "agent" ? "에이전트" : e.actor)', js)
+        settings = js[js.index("async function renderSettings("):js.index("// ── 기준 정의 화면")]
+        self.assertIn("이 기기 밖의 다른 주소로 바꾸면 저장된 키는 지워지니, 그 주소용 키를 아래에 같이 적으세요.", settings)
+        self.assertIn('s.sources.api_key === "file" && !saved.key_set && !("api_key" in body)', settings)
+
     def test_octant_view_is_only_for_three_axes(self):
         js = read("app.js")
         self.assertIn("three ? octantView(view, w) : drawMap(view, w, axes[0], axes[1], false)", js)

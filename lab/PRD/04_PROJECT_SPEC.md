@@ -58,9 +58,11 @@ append를 한다. `DELETE`·`PUT`·`PATCH`는 405.
 | POST | `api/datasets/{ds}/references` | 1R | `pfl.reference/1`. `?dry_run=1` 선택 | 201 `{"config_id","keys","seq"}` | 400 `contract_violation`, 404 `config_not_found`, 409 `config_void` | **신규** |
 | POST | `api/datasets/{ds}/decisions` | 1 | Decision | 201 `{"seq"}` | 400 `reason_required`, 404 `config_not_found`, 409 `not_applicable` | `set_baseline` |
 | GET | `api/datasets/{ds}/ledger`, `…/ledger.jsonl` | 1 | `?after&limit` | 200 | 404 | |
-| GET·POST | `api/settings`, `api/settings/test` | 2 | v1과 같다 | 200 | 400 `invalid_url`, 403 `local_only` | |
+| GET·POST | `api/settings`, `api/settings/test` | 2 | v1과 같다 | 200 | 400 `invalid_url`, 403 `local_only` | POST로 `base_url`이 이 기기 밖의 다른 주소로 바뀌고 본문에 `api_key`가 없으면 저장된 키를 지운다(`key_set=false`) |
 | POST | `api/datasets/{ds}/candidates` | 2 | `{"mode":"paste","title","type","kind","text"}` 또는 `{"mode":"github","url","kind"}` | 202 `{"job_id"}` | 400, 409 `llm_not_configured`·`egress_unconfirmed` | `kind` |
 | GET | `api/datasets/{ds}/candidates/preview`, `api/jobs/{job_id}` | 2 | — | 200 | 404 | |
+| GET | `api/datasets/{ds}/estimates/brief` | 2 | — | 200 `{"system","schema","send","has_baseline","post","limits"}` | 404 | 에이전트 직접 추정. LLM 설정 불필요 |
+| POST | `api/datasets/{ds}/estimates` | 2 | `{"title","type","kind","text","model","estimate"}`. `model` 필수(기본값 없음) | 201 | 400 `invalid_candidate`·`invalid_estimate` | 원장 actor `agent` |
 | POST | `api/datasets/{ds}/targetsets` | 3 | TargetSet | 201 | 400 `count_mismatch` | |
 
 `references`는 판정 함수를 호출하지 않는다. 응답에 `verdict` 키가 없다.
@@ -566,7 +568,7 @@ clone·아카이브·서브모듈·실행·압축 해제는 하지 않는다. `G
 | S5 | 서버는 받은 문자열을 HTML로 조립하지 않는다 | 코드 리뷰, `test_static.py` |
 | S6 | 정적 파일은 고정 목록 3개만. 요청 경로를 파일 경로에 잇지 않는다 | `test_api.py` |
 | S7 | Dataset id·구성 id는 정규식 통과 후에만 경로·키로 쓴다 | `test_api.py` |
-| S8 | API 키는 `data/settings.json`(0600) 또는 환경변수. 응답에는 마스킹만 | `test_intake.py` |
+| S8 | API 키는 `data/settings.json`(0600) 또는 환경변수. 응답에는 마스킹만. 저장된 `base_url`이 이 기기 밖의 다른 주소로 바뀌면 파일의 키를 지운다(같은 요청에 새 키가 있으면 그 키를 저장, 루프백으로의 변경은 유지, 환경변수 키는 건드리지 않음) | `test_intake.py` |
 | S9 | 제출된 레포 코드를 실행하지 않는다. `subprocess`·`exec`·`eval`·`importlib`·`pickle`·`zipfile`·`tarfile`을 `lab/*.py`에서 쓰지 않는다 | `test_static.py` |
 | S10 | 나가는 요청은 설정한 LLM 엔드포인트와 GitHub 두 호스트뿐 | `test_intake.py` |
 | S11 | 원장은 읽기와 덧붙이기로만 연다 | 소스 검사 테스트 |

@@ -147,6 +147,42 @@ class SettingsFile(Base):
         self.assertEqual(stat.S_IMODE(os.stat(self.settings.path).st_mode), 0o600)
         self.assertFalse(self.settings.save({"api_key": ""})["key_set"])
 
+    def test_stored_key_is_dropped_when_the_address_moves_off_this_machine(self):
+        """저장된 키는 옛 주소용이다. 이 기기 밖의 다른 주소로 바뀌면 같이 보내지 않고 지운다."""
+        self.configure()
+        pub = self.settings.save({"base_url": REMOTE})                   # 루프백 → 원격, 키 없음
+        self.assertEqual((pub["remote"], pub["key_set"], pub["key_masked"]), (True, False, ""))
+        self.assertEqual(self.settings.effective()["api_key"], "")
+        self.assertNotIn("api_key", self.settings._file())
+        self.settings.save({"api_key": KEY})                             # 원격 → 다른 원격도 지운다
+        self.assertTrue(self.settings.save({"base_url": REMOTE, "model": "m2"})["key_set"])   # 같은 주소면 유지
+        self.assertFalse(self.settings.save({"base_url": "https://other.example.com/v1"})["key_set"])
+
+    def test_new_key_in_the_same_body_is_stored_for_the_new_address(self):
+        self.configure()
+        other = "sk-other-0123456789abcdefREMOTE"
+        pub = self.settings.save({"base_url": REMOTE, "api_key": other})
+        self.assertEqual((pub["remote"], pub["key_set"], pub["key_masked"]), (True, True, "•" * 8 + other[-4:]))
+        self.assertEqual(self.settings.effective()["api_key"], other)
+
+    def test_stored_key_survives_a_loopback_to_loopback_change(self):
+        self.configure()
+        pub = self.settings.save({"base_url": "http://localhost:1234/v1"})
+        self.assertEqual((pub["remote"], pub["key_set"]), (False, True))
+        self.assertEqual(self.settings.effective()["api_key"], KEY)
+        self.assertTrue(self.settings.save({"base_url": self.base + "/v1"})["key_set"])
+
+    def test_environment_key_is_untouched_when_the_address_moves(self):
+        self.configure()
+        env_key = "env-key-abcdefghijklmnopqrstu"
+        env = intake.Settings(self._tmp.name, environ={"PFL_LLM_API_KEY": env_key})
+        pub = env.save({"base_url": REMOTE})
+        self.assertEqual((pub["key_set"], pub["sources"]["api_key"]), (True, "env"))
+        self.assertEqual(env.effective()["api_key"], env_key)
+        self.assertEqual(env.environ, {"PFL_LLM_API_KEY": env_key})
+        self.assertNotIn("api_key", env._file())                         # 파일의 키만 지워졌다
+        self.assertFalse(self.settings.public()["key_set"])              # 환경변수가 없으면 키가 없다
+
     def test_environment_wins_over_file(self):
         self.configure()
         env = intake.Settings(self._tmp.name, environ={
