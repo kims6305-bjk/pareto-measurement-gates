@@ -12,8 +12,8 @@ STATIC = LAB / "static"
 FILES = ("index.html", "app.js", "app.css")
 ALLOWED_IMPORTS = {
     "__future__", "argparse", "csv", "datetime", "hashlib", "http", "json", "math", "os", "pathlib",
-    "random", "re", "sys", "threading", "urllib",
-    "judge", "store", "radar",               # lab 내부 모듈
+    "random", "re", "sys", "threading", "urllib", "ipaddress", "secrets",
+    "judge", "store", "radar", "intake",     # lab 내부 모듈
 }
 BANNED_MODULES = {"subprocess", "importlib", "pickle", "zipfile", "tarfile", "shutil", "socket",
                   "ctypes", "marshal", "runpy"}
@@ -412,6 +412,8 @@ class V2Screens(unittest.TestCase):
         self.assertIn("reachField.hidden = scope.value !== \"targeted\"", js)   # 전체 적용이면 reach 숨김
         self.assertIn("rows[i - 1].at.slice(0, 19)", js)                      # 같은 초면 흐리게
         self.assertIn("구간이 겹치는 축이 있으면 지배가 아닙니다", js)
+        self.assertIn('cfg.status === "predicted") : null; }));', js)   # 예측 구간은 추정 표기
+        self.assertIn(".lane .mine.est line { stroke-dasharray", css)
         self.assertEqual(js.count("해낸 과제 수"), 1)            # 공통 틀에 박힌 예시가 없다
         self.assertIn('"Y — 헛잡지 않기", "하지 말아야 할 행동을 안 한 문항 ÷ 그런 기회가 있는 문항. 0~1 비율, 높을수록 좋음, CI 필수.", AXIS_EXAMPLES.y)', js)
         self.assertIn("AXIS_EXAMPLES.x)", js)
@@ -448,7 +450,7 @@ class V2Screens(unittest.TestCase):
         self.assertIn("rotate(-45deg)", self.rule("summary::before"))
         self.assertIn("rotate(45deg)", self.rule("details[open] > summary::before"))
         self.assertIn("position: sticky", self.rule(".actions"))
-        self.assertEqual(js.count('class: "btn-row actions"'), 2)
+        self.assertEqual(js.count('class: "btn-row actions"'), 4)   # 측정 제출, 새 Dataset, 후보 투입, LLM 설정
         self.assertEqual(js.count('cli("python3 lab/server.py hash FILE"'), 2)
         self.assertIn("function checkRow(r, ratio)", js)
         self.assertIn('inputmode: "decimal", class: "short"', js)
@@ -460,6 +462,35 @@ class V2Screens(unittest.TestCase):
         self.assertIn('"원장 내려받기 (JSONL)"', js)
         self.assertIn("min-height: 28px", self.rule(".hash"))
         self.assertNotIn('class: "timeline"', js)
+
+    def test_phase_two_screens(self):
+        """Phase 2: 후보 투입·LLM 설정 화면. 키는 화면에 돌아오지 않고, 원격 전송 확인은 서버 값만 따른다."""
+        js = read("app.js")
+        self.assertIn('if (p[0] === "settings") return { page: "settings" };', js)
+        self.assertIn('if (p[2] === "intake") return { page: "intake", ds: p[1] };', js)
+        settings = js[js.index("async function renderSettings("):js.index("// ── 기준 정의 화면")]
+        self.assertGreater(len(settings), 2000)
+        # 키 입력 칸은 password 이고 값을 채우지 않는다. 서버가 준 가린 꼴만 placeholder 로 보인다
+        self.assertIn('const key = h("input", { type: "password", maxlength: 400, autocomplete: "off", placeholder: s.key_set ? "저장됨 " + s.key_masked', settings)
+        self.assertIsNone(re.search(r"\bs\.api_key|value: s\.key", js))   # 응답에서 키를 읽는 곳이 없다
+        self.assertEqual(js.count("localStorage"), 2)              # 테마뿐이다. 키·설정을 브라우저에 두지 않는다
+        self.assertNotIn("sessionStorage", js)
+        # 원격 전송 확인: 체크는 서버가 확인됐다고 한 때만 켜져 있다 (기본값 거부)
+        self.assertIn('confirm = h("input", { type: "checkbox", checked: s.remote_confirmed })', settings)
+        self.assertIn("confirm_remote: confirm.checked", settings)
+        intake = js[js.index("async function renderIntake("):js.index("// ── LLM 설정 화면")]
+        self.assertIn("llm.remote && !llm.remote_confirmed", intake)
+        self.assertIn("if (busy || blocked) return;", intake)
+        self.assertIn("pv.examples.github", intake)                # 주소 예시도 서버가 준다 (정적 파일에 외부 URL 0건)
+        self.assertIn("api(`api/jobs/${enc(id)}`)", intake)
+        self.assertIn("if (!form.isConnected) return null;", intake)   # 화면을 떠나면 그만 묻는다
+        self.assertIn("kind: kind.value", intake)
+        # 예측 분석 카드는 서버가 준 글을 글자로만 넣고, 판정어를 만들지 않는다
+        card = js[js.index("function analysisCard("):js.index("// ── 원장 화면")]
+        self.assertIn("모델 자기 평가", card)
+        self.assertIn("참고 필드(레이더)는 예측하지 않습니다.", card)
+        for word in ("VERDICT", "live.", "verdictOf"):
+            self.assertNotIn(word, card)
 
     def test_octant_view_is_only_for_three_axes(self):
         js = read("app.js")

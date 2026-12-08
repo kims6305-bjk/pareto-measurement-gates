@@ -816,7 +816,8 @@ function summaryPanel(view) {
         h("dt", { text: PLACE[three].keep }), h("dd", { text: bv.KEEP_ON_FRONT }), h("dt", { text: "미결(띠에 걸침)" }), h("dd", { text: bv.UNRESOLVED }),
         h("dt", { text: "지도 밖 선반" }), h("dd", { text: view.shelf.length }), h("dt", { text: "추정(실측 전)" }), h("dd", { text: s.n_predicted }),
         h("dt", { text: "구성" }), h("dd", { text: s.n_configs })),
-      h("p", { class: "dim", text: "점이나 표의 행을 선택하면 8각 레이더 카드가 열립니다. " + PLACE[three].where }))];
+      h("p", { class: "dim", text: "점이나 표의 행을 선택하면 8각 레이더 카드가 열립니다. " + PLACE[three].where }),
+      h("div", { class: "btn-row" }, h("a", { class: "btn", href: `#/d/${enc(S.ds)}/intake`, text: "후보 투입 (LLM 추정)" })))];
 }
 
 function sheetHead(title, cfg) {
@@ -936,7 +937,7 @@ function radarCard(view, cfg) {
       h("tbody", null, rows))));
 }
 
-function lane(axis, mine, theirs, sym, otherId) {
+function lane(axis, mine, theirs, sym, otherId, est) {   // est: 예측 구간이면 점선·속 빈 점, 판정어 대신 "추정상"
   const W = 260, pad = 8, flip = axis.direction === "lower";
   let lo = Math.min(mine[0], theirs[0]), hi = Math.max(mine[2], theirs[2]);
   const m = hi > lo ? (hi - lo) * 0.1 : Math.max(Math.abs(hi) * 0.1, 0.5);
@@ -951,14 +952,14 @@ function lane(axis, mine, theirs, sym, otherId) {
   const svg = sv("svg", { class: "lane", viewBox: `0 0 ${W} 60`, "aria-hidden": "true" },
     sym === "~" && b > a ? sv("rect", { class: "overlap", x: Math.min(px(a), px(b)), y: 4, width: Math.abs(px(b) - px(a)), height: 36 }) : null,
     sym === "~" && b > a ? sv("text", { class: "overlap-name", x: (px(a) + px(b)) / 2, y: 27, "text-anchor": "middle", text: "겹침" }) : null,
-    bar(mine, 14, "mine"), bar(theirs, 32, "theirs"),
+    bar(mine, 14, est ? "mine est" : "mine"), bar(theirs, 32, "theirs"),
     sv("line", { class: "lane-axis", x1: px(ends[0]), x2: px(ends[1]), y1: 44, y2: 44 }),
     ends.map((v, i) => [sv("line", { class: "lane-axis", x1: px(v), x2: px(v), y1: 41, y2: 47 }),
       sv("text", { class: "lane-tick", x: px(v), y: 58, "text-anchor": i ? "end" : "start", text: fmt(v) })]));
   return h("div", { class: "lane-row" },
-    h("div", { class: "lane-title", text: `${axisLabel(axis)} — 위: 이 구성, 아래: 기준선 ${otherId} (오른쪽이 좋은 쪽)` }),
+    h("div", { class: "lane-title", text: `${axisLabel(axis)} — 위: 이 구성${est ? "(추정)" : ""}, 아래: 기준선 ${otherId} (오른쪽이 좋은 쪽)` }),
     svg,
-    h("div", { class: "lane-sym sym-" + (sym === "~" ? "unres" : sym === ">" ? "win" : sym === "<" ? "lose" : "touch") }, h("b", { text: sym }), " " + SYMBOL[sym]),
+    h("div", { class: "lane-sym sym-" + (sym === "~" ? "unres" : sym === ">" ? "win" : sym === "<" ? "lose" : "touch") }, h("b", { text: sym }), (est ? " 추정상 " : " ") + SYMBOL[sym]),
     h("div", { class: "sr", text: `이 구성 ${fmt(mine[0])}에서 ${fmt(mine[2])}, 기준선 ${otherId} ${fmt(theirs[0])}에서 ${fmt(theirs[2])}: ${SYMBOL[sym]}` }));
 }
 
@@ -1013,7 +1014,7 @@ function detailPanel(view, cfg) {
   // 4 기준선 대비 축별 구간 레인
   if (rel && base && !cfg.is_baseline) {
     add(body, h("h3", { text: `기준선 ${base.id} 대비 구간` }),
-      axes.map((a) => { const mine = span(cfg, a.key), theirs = span(base, a.key); return mine && theirs ? lane(a, mine, theirs, rel.axes[a.key], base.id) : null; }));
+      axes.map((a) => { const mine = span(cfg, a.key), theirs = span(base, a.key); return mine && theirs ? lane(a, mine, theirs, rel.axes[a.key], base.id, cfg.status === "predicted") : null; }));
   }
   if (cfg.radar && hollow) add(body, radarCard(view, cfg));
   // 5 비활성 제안
@@ -1040,13 +1041,7 @@ function detailPanel(view, cfg) {
       t && t.effect ? h("p", { class: "dim", text: `겨냥 효과(자기 신고, 판정에 쓰지 않음): 인증 ${t.effect.n}문항 중 ON 통과 ${t.effect.on_pass} / OFF 통과 ${t.effect.off_pass}` }) : null);
   }
   // 7 예측 분석
-  if (cfg.prediction) {
-    const p = cfg.prediction;
-    add(body, h("h3", { text: measured ? "예측 대비 실측" : "예측 분석" }), p.analysis && p.analysis.summary ? h("p", { text: p.analysis.summary }) : null,
-      h("table", { class: "mini" }, h("thead", null, h("tr", null, ["축", "예측 범위", measured ? "실측" : ""].map((t) => h("th", { scope: "col", text: t })))),
-        h("tbody", null, axes.map((a) => { const r = p.ranges[a.key], m = measured ? span(cfg, a.key) : null; return h("tr", null, h("th", { scope: "row", text: axisLabel(a) }), h("td", { class: "num", text: r ? `[${fmt(r.lo)}, ${fmt(r.hi)}]` : "모름" }), h("td", { class: "num", text: m && r ? fmt(m[1]) + (m[1] >= r.lo && m[1] <= r.hi ? " · 범위 안" : " · 범위 밖") : "" })); }))),
-      h("p", { class: "dim", text: "예측 모델: " + p.model + ". 참고 필드(레이더)는 예측하지 않습니다." }));
-  }
+  if (cfg.prediction) add(body, analysisCard(cfg, axes, measured));
   // 8 기록
   add(body, h("h3", { text: "기록" }), h("ul", { class: "events" }, cfg.events.map((e) => h("li", null,
     h("span", { class: "mono", text: e.at.replace("T", " ").slice(0, 19) }), " " + (EVENT[e.type] || e.type) + (e.action ? " · " + ACTION[e.action] : "") + (e.keys ? " · " + e.keys.join(", ") : "") + " ", h("span", { class: "mono dim", text: e.input_sha256.slice(0, 12) })))));
@@ -1062,6 +1057,29 @@ function detailPanel(view, cfg) {
   }
   // 패널 머리 = 모양 아이콘 + id + 구성 제목(넘치면 말줄임). 판정어는 콜아웃 한 곳에서만 크게 말한다
   return [sheetHead(nameOf(cfg), cfg), body];
+}
+
+// 예측 분석 카드 (FR-11). LLM 이 쓴 글은 전부 글자로만 넣는다. 판정이 아니고 어떤 계산에도 쓰지 않는다
+const EFFECT = { better: "좋아짐", worse: "나빠짐", none: "변화 없음", unknown: "모름" };
+const CONFIDENCE = { low: "낮음", medium: "중간", high: "높음" };
+function analysisCard(cfg, axes, measured) {
+  const p = cfg.prediction, an = p.analysis || {}, said = {};
+  for (const a of an.axes || []) said[a.key] = a;
+  const box = (r) => (r ? `[${fmt(r.lo)}, ${fmt(r.hi)}]` : "모름");
+  const list = (title, items, tag) => (items && items.length ? [h("h3", { text: title }), h(tag || "ul", { class: "notes" }, items.map((t) => h("li", { text: t })))] : null);
+  const widened = Object.keys(p.widened || {}).map((k) => { const a = axes.find((x) => x.key === k); return `${a ? a.name : k} ${box(p.widened[k].from)} → ${box(p.widened[k].to)}`; });
+  return [h("h3", { text: measured ? "예측 대비 실측" : "예측 분석" }), an.summary ? h("p", { text: an.summary }) : null,
+    h("table", { class: "mini" }, h("thead", null, h("tr", null, ["축", "예측 범위", "영향", measured ? "실측" : null].filter(Boolean).map((t) => h("th", { scope: "col", text: t })))),
+      h("tbody", null, axes.map((a) => { const r = p.ranges[a.key], m = measured ? span(cfg, a.key) : null, s = said[a.key]; return h("tr", null, h("th", { scope: "row", text: axisLabel(a) }), h("td", { class: "num", text: box(r) }), h("td", { text: s ? EFFECT[s.effect] || "" : "" }),
+        measured ? h("td", { class: "num", text: m && r ? fmt(m[1]) + (m[1] >= r.lo && m[1] <= r.hi ? " · 범위 안" : " · 범위 밖") : "" }) : null); }))),
+    widened.length ? h("p", { class: "dim", text: "예측 범위가 기준선의 CI 폭보다 좁아 그 폭까지 넓혔습니다: " + widened.join(", ") }) : null,
+    list("축별 근거", axes.map((a) => (said[a.key] && said[a.key].why ? `${a.name}: ${said[a.key].why}` : null)).filter(Boolean)),
+    an.touches && an.touches.length ? h("p", { class: "dim", text: "건드리는 곳: " + an.touches.join(", ") }) : null,
+    list("위험", an.risks),
+    an.target_items && an.target_items.length ? [h("h3", { text: "겨냥 문항 아이디어" }), h("table", { class: "mini" }, h("thead", null, h("tr", null, ["문항", "켰을 때", "껐을 때"].map((t) => h("th", { scope: "col", text: t })))),
+      h("tbody", null, an.target_items.map((t) => h("tr", null, h("th", { scope: "row", text: t.item }), h("td", { text: t.on_expect }), h("td", { text: t.off_expect })))))] : null,
+    list("측정 계획", an.measurement_plan, "ol"),
+    h("p", { class: "dim", text: "예측 모델: " + p.model + (an.confidence ? ` · 모델 자기 평가: ${CONFIDENCE[an.confidence] || an.confidence} (계산에 쓰지 않음)` : "") + ". 참고 필드(레이더)는 예측하지 않습니다." })];
 }
 
 // ── 원장 화면 ──────────────────────────────────────────────────────────────
@@ -1264,11 +1282,139 @@ function renderSubmit() {
   const form = h("form", { class: "card page", novalidate: true, onsubmit: (e) => { e.preventDefault(); send(false); } },
     h("h1", { text: "측정 제출 — " + plain(ds.title) }),
     h("p", { class: "dim", text: "측정은 사용자의 러너가 합니다. 이 앱은 제출된 값을 기준선과 견줘 판정하고 원장에 남길 뿐입니다. 판정을 받은 구성은 같은 코호트에서 다시 제출할 수 없습니다." }),
+    h("p", { class: "dim" }, "아직 재기 전이라면 ", h("a", { href: `#/d/${enc(S.ds)}/intake`, text: "후보 투입 (LLM 추정)" }), "으로 범위를 먼저 가늠할 수 있습니다. 추정은 판정이 아닙니다."),
     h("div", { class: "tabs", role: "tablist" }, tabBtn("form", "값 입력"), tabBtn("json", "JSON 붙여넣기")),
     formPane, jsonPane, errBox, result,
     // 아래에 붙어 다니는 액션 바 (미리 판정 결과는 바로 위에 뜬다)
     h("div", { class: "btn-row actions" }, h("button", { type: "button", class: "btn", onclick: () => send(true), text: "미리 판정" }),
       h("button", { type: "submit", class: "btn primary", text: "측정을 원장에 기록" }), h("a", { class: "btn", href: `#/d/${enc(S.ds)}`, text: "지도로 돌아가기" })));
+  put(app, form);
+}
+
+// ── 후보 투입 화면 (LLM 추정) ──────────────────────────────────────────────
+const STAGE = { queued: "대기 중", repo: "레포를 읽는 중", llm: "LLM 응답을 기다리는 중", record: "추정을 기록하는 중" };
+async function renderIntake() {
+  const view = S.view, ds = view.dataset, here = `api/datasets/${enc(S.ds)}/candidates`;
+  const pv = await api(here + "/preview");
+  const llm = pv.llm, settings = h("a", { href: "#/settings", text: "LLM 설정 열기" });
+  // 보낼 수 있는 상태인가는 서버가 정한다. 여기서는 그 이유를 글로 보여 줄 뿐이다
+  const blocked = !llm.configured ? ["LLM 연결이 설정되지 않았습니다. ", settings]
+    : llm.remote && !llm.remote_confirmed ? [`보낼 곳(${llm.host})이 이 기기 밖입니다. 원격 전송을 확인하기 전에는 아무것도 보내지 않습니다. `, settings]
+      : !pv.has_baseline ? ["기준선의 측정값이 없습니다. 현재 시스템을 먼저 제출해야 추정할 수 있습니다. ", h("a", { href: `#/d/${enc(S.ds)}/submit`, text: "측정 제출" })] : null;
+  const title = h("input", { type: "text", maxlength: 80, autocomplete: "off" });
+  const type = h("select", null, Object.keys(TYPE).filter((t) => t !== "baseline").map((t) => h("option", { value: t, selected: t === "skill", text: TYPE[t] })));
+  const kind = h("select", null, Object.keys(KIND).map((k) => h("option", { value: k, selected: k === "add", text: KIND[k] + (k === "remove" ? " (레이어를 끈 시스템)" : " (붙인 시스템)") })));
+  const text = h("textarea", { rows: 12, spellcheck: "false", maxlength: pv.limits.max_text });
+  const url = h("input", { type: "text", class: "mono", maxlength: 200, autocomplete: "off", spellcheck: "false", placeholder: pv.examples.github });
+  const errBox = h("p", { class: "form-err", role: "alert", tabindex: -1, hidden: true });
+  const status = h("div", { class: "result", "aria-live": "polite" });
+  const go = h("button", { type: "submit", class: "btn primary", text: "추정 요청" });
+  let tab = "paste", busy = false;
+  const lock = (on) => { busy = on; go.classList.toggle("off", on || !!blocked); go.setAttribute("aria-disabled", on || blocked ? "true" : "false"); };
+  const wait = async (id) => {
+    // 추정은 오래 걸릴 수 있어 job 으로 돌고, 화면은 끝날 때까지 상태를 묻는다. 화면을 떠나면 그만 묻는다
+    for (let shown = ""; ;) {
+      await new Promise((done) => { window.setTimeout(done, 1500); });
+      if (!form.isConnected) return null;
+      let job;
+      try { job = await api(`api/jobs/${enc(id)}`); } catch (e) { if (e.code === "offline") continue; throw e; }
+      if (job.status !== "running") return job;
+      const line = `${STAGE[job.stage] || "처리 중"}${job.calls ? ` (LLM 호출 ${job.calls}회째)` : ""}`;
+      if (line !== shown) { shown = line; put(status, h("p", { class: "strip", text: line })); }
+    }
+  };
+  const send = async () => {
+    if (busy || blocked) return;
+    errBox.hidden = true;
+    const body = tab === "paste" ? { mode: "paste", title: title.value.trim(), type: type.value, kind: kind.value, text: text.value }
+      : { mode: "github", url: url.value.trim(), kind: kind.value };
+    lock(true);
+    try {
+      const res = await api(here, body);
+      put(status, h("p", { class: "strip", text: "추정을 요청했습니다." }));
+      const job = await wait(res.job_id);
+      if (!job) return;
+      if (job.status === "done") { S.view = null; S.opener = null; location.hash = `#/d/${enc(S.ds)}/c/${enc(job.config_id)}`; return; }
+      put(status);
+      showError(form, { message: "추정하지 못했습니다: " + job.error.message + " (원장에 투입 실패로 남겼습니다)" }, errBox);
+    } catch (e) { put(status); showError(form, e, errBox); }
+    lock(false);
+  };
+  const pastePane = h("div", { class: "pane" }, h("fieldset", null, h("legend", { text: "후보" }),
+    field("제목", title, "구성 id는 제목에서 만듭니다(영문·숫자). 한글뿐이면 candidate가 됩니다."), field("종류", type),
+    field("후보 자료", text, `설명, SKILL.md, diff 같은 글을 붙여넣습니다. ${pv.limits.min_text}자 이상.`)));
+  const repoPane = h("div", { class: "pane", hidden: true }, h("fieldset", null, h("legend", { text: "공개 GitHub 레포" }),
+    field("레포 주소", url, "공개 레포의 설명·README·파일 목록·정해진 설정 파일만 읽습니다. 내려받거나 실행하지 않습니다. 비공개 레포는 붙여넣기로 넣으세요.")));
+  const tabBtn = (key, label) => h("button", { type: "button", role: "tab", class: "tab", "aria-selected": key === tab ? "true" : "false", onclick: (e) => {
+    tab = key; pastePane.hidden = key !== "paste"; repoPane.hidden = key !== "github";
+    e.currentTarget.parentNode.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", b === e.currentTarget ? "true" : "false"));
+  }, text: label });
+  const form = h("form", { class: "card page", novalidate: true, onsubmit: (e) => { e.preventDefault(); send(); } },
+    h("h1", { text: "후보 투입 — " + plain(ds.title) }),
+    h("p", { class: "dim", text: "LLM이 판정 축의 범위를 추정합니다. 추정은 지도에 속 빈 점으로만 놓이고, 아무것도 채택하거나 탈락시키지 않습니다. 판정은 실측을 제출해야 납니다. 참고 필드(레이더)는 추정하지 않습니다." }),
+    blocked ? h("p", { class: "strip warn" }, blocked)
+      : h("p", { class: "dim" }, `보낼 곳: ${llm.host} (${llm.remote ? "이 기기 밖 · 전송 확인됨" : "이 기기 안"}) · 모델 ${llm.model} · `, h("a", { href: "#/settings", text: "LLM 설정" })),
+    h("details", { class: "pair" }, h("summary", { text: "LLM에 보내는 것과 보내지 않는 것" }),
+      h("ul", { class: "notes" },
+        h("li", { text: `판정 축 정의 ${pv.send.axes.length}개 (이름·분자·분모·설명)` }),
+        h("li", { text: `평가 조건: 문항 수 ${pv.send.conditions.n_units}, 반복 ${pv.send.conditions.n_runs}회` }),
+        h("li", { text: "기준선과 전선 구성의 판정 축 값: " + (pv.send.configs.map((c) => c.id).join(", ") || "없음") }),
+        h("li", { text: "여기에 넣는 후보 자료" })),
+      h("p", { class: "dim", text: "보내지 않는 것: 평가셋 해시, 고정 조건, 원장, 참고 필드 값, 다른 Dataset." })),
+    h("div", { class: "tabs", role: "tablist" }, tabBtn("paste", "붙여넣기"), tabBtn("github", "GitHub 주소")),
+    pastePane, repoPane,
+    h("fieldset", null, h("legend", { text: "더하기 / 빼기" }), field("기준선에 견준 방향", kind, "빼기 = 기준선에서 하네스 레이어 하나를 끈 시스템.")),
+    errBox, status,
+    h("div", { class: "btn-row actions" }, go, h("a", { class: "btn", href: `#/d/${enc(S.ds)}`, text: "지도로 돌아가기" })));
+  lock(false);
+  put(app, form);
+}
+
+// ── LLM 설정 화면 ──────────────────────────────────────────────────────────
+async function renderSettings(note) {
+  const s = await api("api/settings");
+  // 키는 서버가 되돌려 주지 않는다. 입력 칸은 늘 비어 있고, 저장 여부와 가린 꼴만 보인다
+  const fromEnv = (k) => (s.sources[k] === "env" ? ` 지금은 환경변수 ${s.env[k]}의 값을 쓰고 있고, 환경변수가 저장한 값보다 우선합니다.` : "");
+  const base = h("input", { type: "text", class: "mono", maxlength: 300, autocomplete: "off", spellcheck: "false", value: s.base_url, placeholder: s.examples.base_url });
+  const model = h("input", { type: "text", maxlength: 120, autocomplete: "off", spellcheck: "false", value: s.model });
+  const key = h("input", { type: "password", maxlength: 400, autocomplete: "off", placeholder: s.key_set ? "저장됨 " + s.key_masked : "없으면 비워 둡니다" });
+  const clear = h("input", { type: "checkbox" }), confirm = h("input", { type: "checkbox", checked: s.remote_confirmed });
+  const errBox = h("p", { class: "form-err", role: "alert", tabindex: -1, hidden: true });
+  const result = h("div", { class: "result", "aria-live": "polite" }, note ? h("p", { class: "strip", text: note }) : null);
+  const save = async () => {
+    errBox.hidden = true;
+    const body = { base_url: base.value.trim(), model: model.value.trim(), confirm_remote: confirm.checked };
+    if (key.value) body.api_key = key.value; else if (clear.checked) body.api_key = "";
+    try { await api("api/settings", body); say("설정을 저장했습니다"); await renderSettings("저장했습니다."); } catch (e) { showError(form, e, errBox); }
+  };
+  const test = async () => {
+    errBox.hidden = true;
+    put(result, h("p", { class: "strip", text: "저장된 설정으로 연결을 확인하는 중입니다." }));
+    try {
+      const r = await api("api/settings/test", {});
+      put(result, r.ok ? h("p", { class: "strip" }, h("strong", { class: "chain-ok", text: "연결됨" }), ` — ${r.host}에서 모델 ${r.model}의 응답을 받았습니다.`)
+        : h("p", { class: "strip warn", text: "연결하지 못했습니다: " + r.message }));
+      say(r.ok ? "연결됨" : "연결하지 못했습니다");
+    } catch (e) { put(result); showError(form, e, errBox); }
+  };
+  const state = !s.configured ? "아직 설정되지 않았습니다. 주소와 모델이 있어야 후보를 투입할 수 있습니다."
+    : !s.remote ? "이 기기 안의 엔드포인트입니다. 자료가 기기 밖으로 나가지 않습니다."
+      : s.remote_confirmed ? `이 기기 밖의 엔드포인트(${s.host})입니다. 전송을 확인했습니다.` : `이 기기 밖의 엔드포인트(${s.host})입니다. 아래에서 확인하기 전에는 아무것도 보내지 않습니다.`;
+  const form = h("form", { class: "card page", novalidate: true, onsubmit: (e) => { e.preventDefault(); save(); } },
+    h("h1", { text: "LLM 설정" }),
+    h("p", { class: "dim", text: "후보 투입의 추정에만 씁니다. OpenAI 호환 chat/completions 엔드포인트 하나를 받습니다. 판정에는 LLM을 쓰지 않습니다." }),
+    h("p", { class: "strip" + (s.remote && !s.remote_confirmed ? " warn" : ""), text: state }),
+    h("fieldset", null, h("legend", { text: "연결" }),
+      field("엔드포인트 주소", base, "chat/completions 앞까지 적습니다. 이 기기 밖의 주소는 https만 받습니다." + fromEnv("base_url")),
+      field("모델", model, "엔드포인트가 아는 모델 이름." + fromEnv("model")),
+      field("API 키", key, "이 기기의 파일(권한 0600)에만 저장하고 화면에 다시 보여 주지 않습니다. 비워 두면 저장된 키를 그대로 씁니다." + fromEnv("api_key")),
+      s.sources.api_key === "file" ? h("label", { class: "check" }, clear, "저장된 키 지우기") : null),
+    h("fieldset", null, h("legend", { text: "이 기기 밖으로 보내기" }),
+      h("p", { class: "dim", text: "주소가 localhost나 127.0.0.1이 아니면 Dataset의 일부와 후보 자료가 이 기기 밖으로 나갑니다. 회사 자료를 넣기 전에 보낼 곳을 확인하세요. 확인은 그 주소에만 유효하고, 주소를 바꾸면 다시 확인해야 합니다." }),
+      h("label", { class: "check" }, confirm, "이 엔드포인트로 판정 축 정의, 평가 조건, 기준선·전선 구성의 값, 후보 자료를 보내는 것을 확인합니다.")),
+    errBox, result,
+    h("div", { class: "btn-row actions" }, h("button", { type: "submit", class: "btn primary", text: "저장" }),
+      h("button", { type: "button", class: "btn", onclick: test, text: "연결 테스트" }), h("button", { type: "button", class: "btn", onclick: () => window.history.back(), text: "돌아가기" })));
   put(app, form);
 }
 
@@ -1383,14 +1529,17 @@ function renderList() {
     : ` 구성 ${d.n_configs} · 기준선 ${d.baseline_id || "없음"} · 판정 축 ${d.n_axes}`);
   put(app, h("section", { class: "card page" }, h("h1", { text: "Dataset" }),
     h("ul", { class: "ds-list" }, S.list.map((d) => h("li", null, h("a", { href: `#/d/${enc(d.id)}` }, h("strong", { text: plain(d.title) }), h("span", { class: "mono dim", text: " " + d.id })),
-      h("span", { class: "dim", text: info(d) }), d.synthetic ? h("span", { class: "tag", text: SYNTH }) : null)))));
+      h("span", { class: "dim", text: info(d) }), d.synthetic ? h("span", { class: "tag", text: SYNTH }) : null))),
+    h("div", { class: "btn-row" }, h("a", { class: "btn", href: "#/settings", text: "LLM 설정" }))));
 }
 
 function parseRoute() {
   const p = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
   if (p[0] === "new") return { page: "new", from: p[1] || null, config: p[2] || null };
+  if (p[0] === "settings") return { page: "settings" };
   if (p[0] === "d" && p[1]) {
     if (p[2] === "ledger") return { page: "ledger", ds: p[1] };
+    if (p[2] === "intake") return { page: "intake", ds: p[1] };
     if (p[2] === "submit") return { page: "submit", ds: p[1], config: p[3] || null };
     return { page: "map", ds: p[1], config: p[2] === "c" ? p[3] || null : null };
   }
@@ -1433,6 +1582,8 @@ async function render() {
     if (r.page === "map") renderMap();
     else if (r.page === "ledger") await renderLedger();
     else if (r.page === "submit") renderSubmit();
+    else if (r.page === "intake") await renderIntake();
+    else if (r.page === "settings") await renderSettings();
     else if (r.page === "new") renderNew();
     else renderList();
   } catch (e) {

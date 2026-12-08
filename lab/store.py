@@ -881,6 +881,14 @@ class Store:
             ev = self._append(ds, st["head"], "candidate_predicted", actor, payload, cid)
             return {"config_id": cid, "seq": ev["seq"]}
 
+    def append_intake_failed(self, ds: str, payload, actor: str) -> dict:
+        """투입 실패 기록 (02 §2.11). 구성을 만들지 않고, 재생에서도 아무 상태를 바꾸지 않는다."""
+        with self.lock(ds):
+            st = self.state(ds)
+            _only(payload, ("intake", "reason", "detail", "calls"), "", "contract_violation")
+            ev = self._append(ds, st["head"], "intake_failed", actor, payload)
+            return {"seq": ev["seq"]}
+
     def decide(self, ds: str, decision, actor: str) -> dict:
         with self.lock(ds):
             st = self.state(ds)

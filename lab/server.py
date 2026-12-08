@@ -9,7 +9,7 @@
     python3 lab/server.py hash FILE
 
 정본: lab/PRD/04_PROJECT_SPEC.md §2. 127.0.0.1 에만 바인드한다. 판정은 judge.py,
-원장은 store.py 가 한다. 이 파일은 받은 문자열을 HTML 로 조립하지 않는다.
+원장은 store.py, LLM 투입은 intake.py 가 한다. 이 파일은 받은 문자열을 HTML 로 조립하지 않는다.
 """
 from __future__ import annotations
 
@@ -22,6 +22,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import intake
 import judge
 import radar
 import store
@@ -48,13 +49,20 @@ GET_ROUTES = [(re.compile(p), name) for p, name in (
     (rf"^/api/datasets/{DS}$", "dataset"),
     (rf"^/api/datasets/{DS}/ledger$", "ledger"),
     (rf"^/api/datasets/{DS}/ledger\.jsonl$", "ledger_raw"),
+    (r"^/api/settings$", "settings"),
+    (rf"^/api/datasets/{DS}/candidates/preview$", "preview"),
+    (r"^/api/jobs/(?P<job>[0-9a-f]{16})$", "job"),
 )]
 POST_ROUTES = [(re.compile(p), name) for p, name in (
     (r"^/api/datasets$", "create"),
     (rf"^/api/datasets/{DS}/measurements$", "measure"),
     (rf"^/api/datasets/{DS}/references$", "reference"),
     (rf"^/api/datasets/{DS}/decisions$", "decide"),
+    (r"^/api/settings$", "settings"),
+    (r"^/api/settings/test$", "settings_test"),
+    (rf"^/api/datasets/{DS}/candidates$", "candidate"),
 )]
+PROXY_HEADERS = ("X-Forwarded-For", "X-Forwarded-Host", "Forwarded", "Via")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -147,6 +155,12 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError:
                     raise store.bad("invalid_query", "after·limit는 정수여야 한다")
                 return self._send(200, st.ledger(ds, after, limit))
+            if name == "settings":               # 키는 마스킹된 꼴로만 나간다 (S8)
+                return self._send(200, self.server.intake.settings.public())
+            if name == "preview":
+                return self._send(200, self.server.intake.preview(ds))
+            if name == "job":
+                return self._send(200, self.server.intake.job(m.group("job")))
             return self._send(200, st.raw(ds), "application/x-ndjson; charset=utf-8",
                               (("Content-Disposition", f'attachment; filename="{ds}-ledger.jsonl"'),))
         self._error(404, "not_found", "그런 경로가 없다")
@@ -183,6 +197,13 @@ class Handler(BaseHTTPRequestHandler):
                 dry = query.get("dry_run", ["0"])[0] == "1"
                 fn = st.submit if name == "measure" else st.record_reference
                 return self._send(200 if dry else 201, fn(ds, body, "ui", dry_run=dry))
+            if name in ("settings", "settings_test"):
+                if any(self.headers.get(k) for k in PROXY_HEADERS):      # NC-11: LLM 설정은 로컬만
+                    raise LabError(403, "local_only", "LLM 설정은 이 기기에서 직접 열었을 때만 바꾼다")
+                it = self.server.intake
+                return self._send(200, it.settings.save(body) if name == "settings" else it.test())
+            if name == "candidate":              # 비동기다. 결과는 api/jobs/{id} 로 묻는다
+                return self._send(202, self.server.intake.start(ds, body))
             return self._send(201, st.decide(ds, body, "ui"))
         self._error(404, "not_found", "그런 경로가 없다")
 
@@ -195,6 +216,7 @@ class LabServer(ThreadingHTTPServer):
 def make_server(data_dir, port: int, quiet: bool = False) -> LabServer:
     httpd = LabServer((BIND, port), Handler)
     httpd.store = store.Store(data_dir)
+    httpd.intake = intake.Intake(httpd.store)
     httpd.quiet = quiet
     return httpd
 
