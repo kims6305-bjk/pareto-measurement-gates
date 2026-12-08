@@ -52,6 +52,7 @@ GET_ROUTES = [(re.compile(p), name) for p, name in (
     (r"^/api/settings$", "settings"),
     (rf"^/api/datasets/{DS}/candidates/preview$", "preview"),
     (r"^/api/jobs/(?P<job>[0-9a-f]{16})$", "job"),
+    (rf"^/api/datasets/{DS}/estimates/brief$", "brief"),
 )]
 POST_ROUTES = [(re.compile(p), name) for p, name in (
     (r"^/api/datasets$", "create"),
@@ -61,6 +62,7 @@ POST_ROUTES = [(re.compile(p), name) for p, name in (
     (r"^/api/settings$", "settings"),
     (r"^/api/settings/test$", "settings_test"),
     (rf"^/api/datasets/{DS}/candidates$", "candidate"),
+    (rf"^/api/datasets/{DS}/estimates$", "estimate"),     # 에이전트 직접 추정 (LLM 호출 없음)
 )]
 PROXY_HEADERS = ("X-Forwarded-For", "X-Forwarded-Host", "Forwarded", "Via")
 
@@ -159,6 +161,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, self.server.intake.settings.public())
             if name == "preview":
                 return self._send(200, self.server.intake.preview(ds))
+            if name == "brief":
+                return self._send(200, self.server.intake.brief(ds))
             if name == "job":
                 return self._send(200, self.server.intake.job(m.group("job")))
             return self._send(200, st.raw(ds), "application/x-ndjson; charset=utf-8",
@@ -204,6 +208,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, it.settings.save(body) if name == "settings" else it.test())
             if name == "candidate":              # 비동기다. 결과는 api/jobs/{id} 로 묻는다
                 return self._send(202, self.server.intake.start(ds, body))
+            if name == "estimate":
+                return self._send(201, self.server.intake.record(ds, body))
             return self._send(201, st.decide(ds, body, "ui"))
         self._error(404, "not_found", "그런 경로가 없다")
 

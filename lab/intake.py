@@ -647,15 +647,58 @@ class Intake:
                 said = [{"role": "assistant", "content": content[:4000]}] if content else []
                 messages = messages + said + [{"role": "user", "content": RETRY.format(why=e.why)}]
 
+        job["stage"] = "record"
+        return self._record(ds, req, material, intake, view, ranges, analysis, eff["model"], "llm")
+
+    # ── 에이전트 직접 추정: lab 은 LLM 을 부르지 않는다 ────────────────────────
+    def brief(self, ds: str) -> dict:
+        """스킬을 돌리는 에이전트가 읽을 지시. LLM 경로와 같은 SYSTEM·SCHEMA·보낼 자료다."""
+        view = self.store.view(ds)
+        return {"system": SYSTEM, "schema": SCHEMA, "send": sent_context(view),
+                "has_baseline": view["baseline"] is not None,
+                "post": {"path": f"/api/datasets/{ds}/estimates",
+                         "fields": ["title", "type", "kind", "text", "model", "estimate"]},
+                "limits": {"min_text": MIN_TEXT, "max_text": MAX_TEXT}}
+
+    def record(self, ds: str, body) -> dict:
+        """에이전트가 만든 추정 JSON 을 받아 같은 검증·넓히기·원장 기록을 탄다. 동기 처리.
+
+        model 은 추정을 만든 모델 이름이다. 기본값이 없다 — 사용자가 고른 모델을 적는다.
+        """
+        if not isinstance(body, dict):
+            raise store.bad("invalid_candidate", "본문은 객체여야 한다")
+        store._only(body, ("title", "type", "kind", "text", "model", "estimate"), "",
+                    "invalid_candidate")
+        req = validate_candidate({"mode": "paste", **{k: body.get(k) for k in
+                                                       ("title", "type", "kind", "text")}})
+        model = store._text(body.get("model"), "model", "invalid_candidate", 1, 120).strip()
+        if not model:
+            raise store.bad("invalid_candidate", "model: 추정을 만든 모델 이름을 적어야 한다", "model")
+        view = self.store.view(ds)
+        if view["baseline"] is None:
+            raise LabError(409, "baseline_required", "기준선의 측정값이 있어야 후보를 추정할 수 있다")
+        try:
+            ranges, analysis = parse_reply(json.dumps(body.get("estimate"), ensure_ascii=False),
+                                           [a["key"] for a in view["dataset"]["axes"]])
+        except BadReply as e:
+            raise store.bad("invalid_estimate", "estimate: " + e.why, "estimate")
+        material = {k: req[k] for k in ("mode", "type", "kind", "title", "text")}
+        canon = store.canonical(material)
+        intake = {"mode": "agent", "title": req["title"], "kind": req["kind"],
+                  "sha256": store.sha256_hex(canon), "bytes": len(canon.encode("utf-8"))}
+        req["mode"] = "agent"
+        cid = self._record(ds, req, material, intake, view, ranges, analysis, model, "agent")
+        return {"config_id": cid}
+
+    def _record(self, ds, req, material, intake, view, ranges, analysis, model, actor) -> str:
         ranges, widened = widen(ranges, view["baseline"]["values"])
-        prediction = {"ranges": ranges, "analysis": analysis, "model": eff["model"],
+        prediction = {"ranges": ranges, "analysis": analysis, "model": model,
                       "intake_sha256": intake["sha256"]}
         if widened:
             prediction["widened"] = widened
         source = {"mode": req["mode"]}
         if req["mode"] == "github":
             source["repo"] = material["repo"]
-        job["stage"] = "record"
         base = slug(req["repo"] if req["mode"] == "github" else req["title"])
         for n in range(1, 100):
             cid = base if n == 1 else f"{base}-{n}"
@@ -663,7 +706,7 @@ class Intake:
                       "source": source}
             try:
                 self.store.append_predicted(ds, {"config": config, "prediction": prediction,
-                                                 "intake": intake}, "llm")
+                                                 "intake": intake}, actor)
                 return cid
             except LabError as e:
                 if e.code != "not_applicable":

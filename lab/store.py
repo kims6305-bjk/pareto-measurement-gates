@@ -36,7 +36,7 @@ WHEN_RE = re.compile(r"^\d{4}-\d\d-\d\d(T\d\d:\d\d(:\d\d)?(Z|[+-]\d\d:\d\d)?)?$"
 TYPES = ("baseline", "repo", "skill", "pipeline", "harness")
 KINDS = ("add", "remove")
 ACTIONS = ("deactivate", "reactivate", "set_baseline", "void", "note")
-ACTORS = ("ui", "cli", "seed", "llm")
+ACTORS = ("ui", "cli", "seed", "llm", "agent")
 
 
 class LabError(Exception):

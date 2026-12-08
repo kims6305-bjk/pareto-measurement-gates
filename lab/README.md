@@ -149,6 +149,17 @@ CI를 내는 한 가지 방법의 예시일 뿐이고, 샘플 CSV의 값은 가�
 
 LLM 설정 변경과 연결 테스트는 프록시를 거친 요청(`X-Forwarded-For` 등)이면 403 `local_only`다.
 
+### 에이전트 직접 추정 (LLM 설정 없이)
+
+이미 에이전트(Claude Code, Hermes, Codex 등)를 쓰고 있다면 lab이 LLM을 부를 필요가 없다. 에이전트가
+지시를 읽고 추정 JSON을 직접 만들어 넣는다. 주소·키·원격 전송 확인이 필요 없고, 추정 모델은 **사용자가
+쓰는 에이전트의 모델**이다(기본값 없음).
+
+1. `GET /api/datasets/{id}/estimates/brief` — LLM 경로와 같은 지시(`system`)·출력 스키마(`schema`)·자료(`send`).
+2. `POST /api/datasets/{id}/estimates` — `{title, type, kind, text, model, estimate}`. `model`은 추정을 만든
+   모델 이름(필수, 1~120자), `estimate`는 스키마를 따른 객체다. 검증·CI 폭 넓히기·원장 기록은 LLM 경로와
+   같고, 원장 actor는 `agent`, 구성 `source.mode`는 `agent`다. 스키마 위반은 400 `invalid_estimate`(재질문 없음).
+
 ## 테스트
 
 ```bash

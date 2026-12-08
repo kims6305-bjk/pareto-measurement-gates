@@ -636,6 +636,25 @@ class Http(Base):
         self.assertEqual(self.call("GET", "/api/jobs/zz")[0], 404)
         self.assertEqual(self.call("PUT", "/api/settings", {})[0], 405)
 
+    def test_agent_estimate_without_llm(self):
+        """에이전트 직접 추정: LLM 설정 없이, 모델 이름은 사용자가 적은 그대로 남는다."""
+        status, brief, _ = self.call("GET", "/api/datasets/demo/estimates/brief")
+        self.assertEqual((status, brief["has_baseline"], brief["schema"]), (200, True, intake.SCHEMA))
+        est = {k: PASTE[k] for k in ("title", "type", "kind", "text")}
+        status, body, _ = self.call("POST", "/api/datasets/demo/estimates", dict(est, estimate=GOOD))
+        self.assertEqual((status, body["error"]["field"]), (400, "model"))      # 기본 모델 없음
+        bad = good(axes=GOOD["axes"][:1])
+        status, body, _ = self.call("POST", "/api/datasets/demo/estimates",
+                                    dict(est, model="my-model", estimate=bad))
+        self.assertEqual((status, body["error"]["code"]), (400, "invalid_estimate"))
+        status, body, _ = self.call("POST", "/api/datasets/demo/estimates",
+                                    dict(est, model="any-user-model", estimate=GOOD))
+        self.assertEqual((status, body), (201, {"config_id": "search-skill"}))
+        ev = self.events("candidate_predicted")[-1]
+        self.assertEqual((ev["actor"], ev["payload"]["prediction"]["model"],
+                          ev["payload"]["config"]["source"]), ("agent", "any-user-model", {"mode": "agent"}))
+        self.assertEqual(self.fake.calls, [])                  # lab 은 LLM 을 부르지 않았다
+
 
 if __name__ == "__main__":
     unittest.main()
