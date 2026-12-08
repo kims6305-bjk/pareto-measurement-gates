@@ -1,0 +1,20 @@
+{
+  "contract": "pfl.measurement/2",
+  "config": {"id": "R1", "type": "harness", "kind": "remove", "title": "이중 확인 훅 끄기 (가상)"},
+  "cohort": {
+    "eval_set_sha256": "dededededededededededededededededededededededededededededededede",
+    "n_units": 200,
+    "n_runs": 3,
+    "fixed": {"model": "demo-model", "ci": "bootstrap-95"}
+  },
+  "values": {
+    "no_miss": {"value": 0.73, "ci": [0.69, 0.77], "n": 120},
+    "no_false": {"value": 0.78, "ci": [0.75, 0.81], "n": 80}
+  },
+  "target": {"scope": "all"},
+  "reference": {
+    "accuracy": {"value": 0.755, "ci": [0.73, 0.78], "n": 200, "collected_at": "2026-12-08T10:00:00+09:00", "source": "가상 값"},
+    "simplicity": {"value": 38, "ci": null, "n": 1, "collected_at": "2026-12-08T09:00:00+09:00", "source": "가상 값"},
+    "economy": {"value": 4100, "ci": [3950, 4250], "n": 300, "collected_at": "2026-12-01/2026-12-07", "source": "가상 값"}
+  }
+}

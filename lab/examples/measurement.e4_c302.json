@@ -1,0 +1,31 @@
+{
+  "contract": "pfl.measurement/2",
+  "config": {
+    "id": "c302",
+    "type": "harness",
+    "kind": "add",
+    "title": "c302 · JUDGE.def_supported",
+    "source": {
+      "artifact_sha256": "439bb6aa3290a954164ae47c797c52a85402d6ffb956bb25bdd014d93ff67b4b",
+      "lineage": {"parent_ids": ["c000"], "generation": 1, "origin": "front_endpoint"}
+    }
+  },
+  "cohort": {
+    "eval_set_sha256": "90282de0f713bc5f9b04c56d4b884525853531952517fac63d540f9c67aec183",
+    "n_units": 300,
+    "n_runs": 3,
+    "fixed": {"model": "claude-haiku-5-5"}
+  },
+  "values": {
+    "recall": {"value": 0.8506, "ci": [0.7929, 0.907], "ci_method": "percentile bootstrap B=2000, cluster=qid"},
+    "specificity": {"value": 0.8836, "ci": [0.8155, 0.9392], "ci_method": "percentile bootstrap B=2000, cluster=qid"}
+  },
+  "target": {"scope": "all"},
+  "evidence": {
+    "raw_files": [
+      {"name": "mh_e4_c302_run1.jsonl"},
+      {"name": "mh_e4_c302_run2.jsonl"},
+      {"name": "mh_e4_c302_run3.jsonl"}
+    ]
+  }
+}

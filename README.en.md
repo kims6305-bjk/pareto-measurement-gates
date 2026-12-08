@@ -578,6 +578,7 @@ skill/                  # Skill body (SKILL.md format for agent frameworks)
     evals.md            #   Binary quality gates (① self QA ② A/B gate)
 skill-pareto/           # Pareto adoption-gate skill (the verdict procedure this experiment operationalizes)
   SKILL.md              #   Inferior-move / outward-move verdict rules + application map
+lab/                    # Pareto Frontier Lab — quadrant verdict map vs. the current baseline (lab/README.md, Korean)
 harness/                # Measurement ①: synthetic stress test
   run_stress.py         #   Runner (separated from grading)
   cases.json            #   5 correct + 5 error-injected (based on synthetic evidence documents)

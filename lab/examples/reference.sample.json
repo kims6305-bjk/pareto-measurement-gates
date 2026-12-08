@@ -1,0 +1,7 @@
+{
+  "contract": "pfl.reference/1",
+  "config_id": "S0",
+  "reference": {
+    "speed": {"value": 9.0, "ci": [8.6, 9.4], "n": 300, "collected_at": "2026-12-01/2026-12-07", "source": "가상 값"}
+  }
+}

@@ -1,2 +1,3 @@
-data/settings.json
-data/*/ledger.jsonl
+data/
+.tmp/
+__pycache__/

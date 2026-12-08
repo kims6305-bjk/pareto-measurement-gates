@@ -1,0 +1,20 @@
+{
+  "contract": "pfl.measurement/2",
+  "config": {"id": "mem-skill-v2", "type": "skill", "kind": "add", "title": "대화 메모리 스킬 v2 (가상)"},
+  "cohort": {
+    "eval_set_sha256": "dededededededededededededededededededededededededededededededede",
+    "n_units": 200,
+    "n_runs": 3,
+    "fixed": {"model": "demo-model", "ci": "bootstrap-95"}
+  },
+  "values": {
+    "no_miss": {"value": 0.74, "ci": [0.70, 0.78], "n": 120},
+    "no_false": {"value": 0.82, "ci": [0.79, 0.85], "n": 80}
+  },
+  "target": {
+    "scope": "targeted",
+    "target_set_id": "ts-mem-skill-v2",
+    "reach": 17,
+    "effect": {"n": 17, "on_pass": 15, "off_pass": 1}
+  }
+}

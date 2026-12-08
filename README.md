@@ -1,6 +1,6 @@
 # pareto-measurement-gates — 자기개선을 채택할지 판정하는 게이트와 그 계측 규율
 
-> **EN:** A gate that decides whether to adopt a self-improvement candidate by its Pareto front (quality vs. cost), plus the measurement discipline behind it: pre-registration, instrument checks and absence proofs.
+> **EN:** A gate that decides whether to adopt a self-improvement candidate by whether it Pareto-dominates the current system on chosen axes (e.g. misses × false alarms, or quality × cost), plus the measurement discipline behind it: pre-registration, instrument checks and absence proofs.
 
 [English](README.en.md) | **한국어** | [中文](README.zh-CN.md)
 
@@ -488,6 +488,7 @@ skill/                  # 스킬 본문 (에이전트 프레임워크용 SKILL.m
     evals.md            #   이진 품질 게이트 (①자체 QA ②A/B 게이트)
 skill-pareto/           # 파레토 채택 게이트 스킬 (이 실험이 운영화한 판정 절차)
   SKILL.md              #   열등이동/바깥이동 판정 규칙 + 적용 지도
+lab/                    # Pareto Frontier Lab — 기준선 대비 사분면 판정 지도 웹앱 (lab/README.md)
 harness/                # 실측 ① 합성 스트레스테스트
   run_stress.py         #   러너 (채점과 분리)
   cases.json            #   정상 5 + 오류 주입 5 (합성 근거 문서 기반)
