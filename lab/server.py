@@ -63,6 +63,7 @@ POST_ROUTES = [(re.compile(p), name) for p, name in (
     (r"^/api/settings/test$", "settings_test"),
     (rf"^/api/datasets/{DS}/candidates$", "candidate"),
     (rf"^/api/datasets/{DS}/estimates$", "estimate"),     # 에이전트 직접 추정 (LLM 호출 없음)
+    (rf"^/api/datasets/{DS}/targetsets$", "targetset"),   # 겨냥셋 등록 (판정 없음)
 )]
 PROXY_HEADERS = ("X-Forwarded-For", "X-Forwarded-Host", "Forwarded", "Via")
 
@@ -210,6 +211,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(202, self.server.intake.start(ds, body))
             if name == "estimate":
                 return self._send(201, self.server.intake.record(ds, body))
+            if name == "targetset":
+                return self._send(201, st.certify(ds, body, "ui"))
             return self._send(201, st.decide(ds, body, "ui"))
         self._error(404, "not_found", "그런 경로가 없다")
 

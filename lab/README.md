@@ -5,11 +5,21 @@
 나온다. 후보를 누르면 8각 레이더 카드가 어디서 이기고 지는지 보여준다. 판정 규칙은
 `gate/scripts/mh_front.py`의 건전 구간 지배와 같다. 기획 문서는 [`PRD/`](PRD/README.md).
 
-지금 구현된 범위는 **Phase 1R**이다. LLM 투입·GitHub 읽기·겨냥셋 문항 검증·커맨드센터 탭은 없다.
+구현된 범위: 사분면 지도와 판정, 8각 레이더 카드, 해시 사슬 원장(Phase 1R), LLM·에이전트 추정(Phase 2),
+겨냥셋 인증 보조와 앞단 서버의 `/pareto/` 탭(Phase 3). 3축 등각 큐브는 없다(3축 Dataset이 생기면 만든다).
+
+| 하고 싶은 일 | 볼 곳 |
+|---|---|
+| 5분 안에 띄워 보기 | [빠른 시작](#빠른-시작) |
+| 그림을 읽는 법 | [화면 읽는 법](#화면-읽는-법) |
+| 내 측정값을 넣기 | [내 시스템 넣기](#내-시스템-넣기), [계약 요약](#계약-요약) |
+| 겨냥형 후보의 도달 문항을 검증받기 | [겨냥셋](#겨냥셋-겨냥형-후보의-도달-검증) |
+| 재기 전에 범위를 가늠하기 | [후보 투입](#후보-투입-llm-추정-phase-2), [에이전트 직접 추정](#에이전트-직접-추정-llm-설정-없이) |
+| 다른 대시보드의 탭으로 붙이기 | [`/pareto/` 탭](#pareto-탭-앞단-서버-아래에-붙이기) |
 
 ## 빠른 시작
 
-Python 표준 라이브러리만 쓴다. pip 설치, 빌드 단계, CDN이 없다. 명령은 레포 루트에서 실행한다.
+Python 3.9 이상의 표준 라이브러리만 쓴다. pip 설치, 빌드 단계, CDN이 없다. 명령은 레포 루트에서 실행한다.
 
 ```bash
 python3 lab/server.py seed                 # E4 원장과 합성 데모(가상 값)를 lab/data/ 에 만든다
@@ -18,6 +28,29 @@ python3 lab/server.py serve --port 5190    # http://127.0.0.1:5190/  (127.0.0.1 
 
 첫 화면은 `e4`다. 합성 데모(`demo`)의 숫자는 전부 **가상 값**이고, 모든 화면 위의 상단 띠와 레이더 카드에
 "가상 값" 배지가 붙는다. 실측은 E4의 두 축뿐이다.
+
+서버를 띄운 채 다른 터미널에서 후보 하나를 넣어 본다(예시 파일의 값은 가상 값이다).
+
+```bash
+python3 lab/server.py submit demo lab/examples/measurement.targeted.json --dry-run   # 판정만 본다
+python3 lab/server.py submit demo lab/examples/measurement.targeted.json             # 원장에 기록
+python3 lab/server.py front demo                                                     # 전선·선반 한 줄
+python3 lab/server.py verify demo                                                    # 해시 사슬 검사
+```
+
+브라우저에서 Dataset을 `demo`로 바꾸면 방금 넣은 후보가 지도에 찍혀 있다. 합성 데모의 지도는 대략 이렇게
+읽힌다(가상 값, 원점 = 기준선 S0).
+
+```
+  헛잡지 않기 Δ ↑
+   상충(보존)        │        채택
+        B            │   R3      A
+  ───────────────── S0 ─────────────────→ 놓치지 않기 Δ
+     D               │
+        R2           │
+   탈락              │        상충(보존)
+  선반(지도 밖): G 비교불가 · I 미측정(도달 0)      K = 추정(속 빈 점)
+```
 
 화면은 Yooseong CI 토큰을 쓴다(잉크 네이비, 강조는 앰버 한 색, 라이트는 웜 페이퍼). 다크가 기본이고
 머리 띠의 버튼으로 바꾼다. 글꼴은 설치된 Pretendard를 먼저 쓰고 없으면 시스템 한글 글꼴로 내려간다
@@ -127,6 +160,52 @@ CI를 내는 한 가지 방법의 예시일 뿐이고, 샘플 CSV의 값은 가�
 없다(409). 기준선은 사람이 "기준선으로 지정" 결정으로 바꾸고, 그러면 현재 판정이 새 기준선 대비로 다시
 계산된다(제출 당시 판정은 원장에 그대로 남는다).
 
+## 계약 요약
+
+정본은 [PRD/02_DATA_MODEL.md](PRD/02_DATA_MODEL.md)다. 아래는 손으로 쓸 때 필요한 최소다.
+
+| 계약 | 어디로 | 필수 | 판정 |
+|---|---|---|---|
+| `pfl.measurement/2` | `POST api/datasets/{id}/measurements`, CLI `submit` | `config{id,type,kind}`, `cohort`, `values{축: {value, ci[lo,hi]}}`, 기준선이 아니면 `target` | 한다 |
+| `pfl.reference/1` | `POST api/datasets/{id}/references`, CLI `reference` | `config_id`, `reference{축: {value, ci, n, collected_at, source}}` | 안 한다 |
+| TargetSet | `POST api/datasets/{id}/targetsets` | `id`, `config_id`, `certifier`, `rule{k:2}`, `n_tried`, `n_certified`, `items` 또는 `items_sha256` | 안 한다 |
+| 추정 | `POST api/datasets/{id}/estimates` | `title`, `type`, `kind`, `text`, `model`, `estimate` | 안 한다 (추정 라벨만) |
+
+- 판정 축 값은 0~1 비율이고 CI가 필수다. 높을수록 좋다.
+- `cohort`는 `eval_set_sha256`·`n_units`·`n_runs`·`fixed{}`이고 Dataset과 한 글자라도 다르면 비교불가다.
+- `target`은 `{"scope": "all"}` 또는 `{"scope": "targeted", "reach": N, "target_set_id"?, "effect"?}`.
+- 모든 쓰기는 `Content-Type: application/json`, 본문 256KB 이하다. 오류는 `{"error": {"code", "message", "field"?}}`.
+- `measurements`와 `references`는 `?dry_run=1`을 붙이면 원장에 쓰지 않는다.
+
+## 겨냥셋 (겨냥형 후보의 도달 검증)
+
+일부 문항만 겨냥하는 후보(`target.scope: "targeted"`)는 "겨냥한 문항에 실제로 닿았는가"를 먼저 보여야 한다.
+닿지 않은 후보의 순효과 0은 "효과 없음"이 아니라 "재지 못함"이기 때문이다.
+
+- **인증 규칙.** 문항마다 후보를 켠(ON) 2회, 끈(OFF) 2회를 돌린다. ON `[1,1]`이고 OFF `[0,0]`인 문항만
+  인증된다. 한 번이라도 엇갈리면 인증이 아니다.
+- **서버가 다시 센다.** 문항별 결과(`items`)를 내면 서버가 인증 문항 수를 세고, 적어 낸 `n_tried`·
+  `n_certified`와 다르면 400 `count_mismatch`로 거부한다. 문항을 내지 않고 `items_sha256`만 낼 수도 있지만
+  그러면 화면에 "서버가 세지 못한 신고값"으로 표시된다.
+- **reach 대조.** 측정의 `target.target_set_id`가 등록된 겨냥셋을 가리키면 `reach`가 인증 문항 수와 같아야
+  한다(다르면 400). 인증 문항이 0개면 reach도 0이고 판정은 미측정이다. 등록되지 않은 id면 reach는 자기
+  신고로 남고 경고가 붙는다.
+- **인증 주체.** `certifier`는 `oracle`(후보와 독립된 채점기) 또는 `candidate`(후보 자신). 후보 자신이면
+  `self_certified: true`가 되어 "자기 인증" 딱지가 붙는다.
+- **판정에 쓰지 않는다.** 겨냥셋과 '겨냥 효과' 패널(문항 분류, 측정에서의 ON·OFF 통과 수)은 상세 패널에
+  보이기만 한다. 판정 축 값은 언제나 전체 코호트에서 잰 값이고, 겨냥셋은 그 분모가 아니다.
+
+```bash
+curl -s -X POST -H "Content-Type: application/json" \
+    --data-binary @lab/examples/targetset.sample.json \
+    http://127.0.0.1:5190/api/datasets/demo/targetsets
+```
+
+예시는 20문항을 시도해 17문항이 인증된 겨냥셋이고(가상 값), `measurement.targeted.json`의 reach 17과 짝이다.
+등록은 측정 제출보다 먼저 하는 것이 순서다. 화면에서는 원장 화면의 "겨냥셋" 버튼이나 `#/d/{id}/targets`에서
+문항을 한 줄씩(`문항id ON1 ON2 OFF1 OFF2`) 적어 등록한다. 겨냥셋은 고치거나 지울 수 없고, 다시 인증했으면
+새 id로 등록한다.
+
 ## 후보 투입 (LLM 추정, Phase 2)
 
 아직 재지 않은 후보의 **판정 축 범위**를 LLM에게 추정시킨다. 추정은 지도에 속 빈 점과 "추정"으로 시작하는
@@ -161,11 +240,33 @@ LLM 설정 변경과 연결 테스트는 프록시를 거친 요청(`X-Forwarded
    모델 이름(필수, 1~120자), `estimate`는 스키마를 따른 객체다. 검증·CI 폭 넓히기·원장 기록은 LLM 경로와
    같고, 원장 actor는 `agent`, 구성 `source.mode`는 `agent`다. 스키마 위반은 400 `invalid_estimate`(재질문 없음).
 
+## `/pareto/` 탭 (앞단 서버 아래에 붙이기)
+
+lab은 127.0.0.1에만 바인드한다. 다른 기기(폰)에서 보려면 이미 쓰는 대시보드나 리버스 프록시가
+`/pareto/` 아래로 넘겨 주면 된다. 정적 파일과 API 호출이 전부 상대 URL이고 화면 이동은 해시(`#/…`)라서
+lab은 접두를 몰라도 된다. 프록시가 지킬 규칙은 [PRD/04_PROJECT_SPEC.md §2.4](PRD/04_PROJECT_SPEC.md)에 있다.
+
+| 항목 | 규칙 |
+|---|---|
+| 업스트림 | `127.0.0.1:5190` (lab을 다른 포트로 띄웠으면 그 주소) |
+| `/pareto` | 302 → `/pareto/` |
+| 경로 | 접두 `/pareto`를 떼고 넘긴다 (`/pareto/api/x` → `/api/x`). `Host`는 업스트림 주소로 바꾸고 `Origin`은 넘기지 않는다 |
+| 읽기(GET) | 그대로 넘긴다 |
+| 쓰기(POST) | `api/datasets`, `…/measurements`, `…/references`, `…/decisions`, `…/candidates`, `…/targetsets`만. 같은 출처의 페이지에서 온 요청이고 소유자 기기일 때만 넘긴다 |
+| 막는 것 | `api/settings`, `api/settings/test`의 POST는 403. LLM 설정은 lab을 띄운 기기에서 직접 열어 바꾼다 |
+| 한도 | 본문 256KB, 응답 대기 15초 |
+| lab이 꺼져 있을 때 | 502와 "서버가 꺼져 있다"는 안내. 앞단 서버의 다른 화면은 영향받지 않는다 |
+
+탭으로 열면 LLM 설정 화면은 읽기 전용으로 보인다. 에이전트 직접 추정의 POST(`…/estimates`)는 허용 목록에
+없으므로 lab 주소(`127.0.0.1:5190`)로 직접 보낸다. "소유자 기기"를 어떻게 가리는지는 앞단 서버의 몫이다
+(예: 사설망의 기기 신원). lab은 인증 기능이 없으므로 가드 없는 프록시 뒤에 두지 않는다.
+
 ## 테스트
 
 ```bash
 python3 -m unittest discover -s lab/tests -t lab
 python3 -m unittest discover -s lab/tests -t lab -p "test_parity.py" -v
+python3 -m unittest discover -s lab/tests -t lab -p "test_targetset.py" -v
 python3 -m unittest discover -s lab/tests -t lab -k NegativeControl -v
 node --check lab/static/app.js             # 선택. 프런트 문법 검사 (Node가 있을 때)
 ```
@@ -184,7 +285,7 @@ node --check lab/static/app.js             # 선택. 프런트 문법 검사 (No
 | `intake.py` | LLM 설정, 공개 레포 읽기, LLM 호출과 응답 검증, 투입 job. 원장에는 예측과 투입 실패만 쓴다 |
 | `server.py` | HTTP 서버(127.0.0.1, Host·Origin 가드, CSP `script-src 'self'`)와 CLI |
 | `static/` | `index.html`, `app.js`, `app.css`. 브라우저는 서버가 준 판정과 눈금을 그리기만 한다 |
-| `examples/` | 예제 어댑터, 샘플 CSV, 계약 예시 4개 |
+| `examples/` | 예제 어댑터, 샘플 CSV, 계약 예시 4개, 겨냥셋 예시 1개. 값은 전부 가상 값 (E4 c302 예시만 공개 원장의 값) |
 | `data/` | 런타임 원장 (`{dataset}/ledger.jsonl`). 커밋하지 않는다 |
 
 ## 구현 메모와 한계
@@ -194,9 +295,16 @@ node --check lab/static/app.js             # 선택. 프런트 문법 검사 (No
   - 레이더의 후보 다각형은 **채우지 않고**, 축 이름표에는 이름과 기호만 싣는다(값은 아래 표). PRD는 옅은
     채움과 값 두 줄 이름표를 적었지만, 면적이 판정처럼 읽히는 것과 380px 패널에서 글자가 넘치는 것을 피했다.
   - 3축 Dataset의 8칸 표와 투영 3장은 코드만 있고 시드에 3축 Dataset이 없어 화면으로 확인하지 못했다.
-    등각 큐브는 없다(Phase 3).
+    등각 큐브는 없다(판정 축이 3개인 Dataset이 실제로 생기면 만든다).
+  - TargetSet의 문항 형식(`items[{id, on[2], off[2]}]`)과 문항 분류 4종(인증·역효과·효과 없음·흔들림)은
+    PRD에 없어 구현에서 정했다. `items` 없이 `items_sha256`만 내는 등록도 받는다(검증 안 됨으로 표시).
 - **Python 버전.** 테스트는 3.9와 3.14에서 돌렸다.
-- **reach는 자기 신고다.** `target_set_id`는 받아서 기록만 하고 문항 단위로 검증하지 않는다(Phase 3).
+- **겨냥셋은 실행하지 않는다.** lab은 문항을 돌리지 않고 제출된 ON·OFF 결과를 다시 셀 뿐이다. 결과 자체가
+  정직한지는 인증 주체(`certifier`)의 몫이다. 겨냥셋을 등록하지 않은 측정의 reach는 여전히 자기 신고다.
+  측정의 `target.effect`도 자기 신고다. 겨냥셋을 측정보다 늦게 등록하면 reach는 거슬러 검증되지 않고,
+  상세 패널에 대조 결과만 표시된다.
+- **`/pareto/` 탭**은 한 대시보드의 프록시 구현으로 경로·가드만 확인했다(302/200/403/502). 폰 화면 확인은
+  사람이 한다.
 - **LLM 투입**은 가짜 엔드포인트(테스트 안의 stdlib 서버)로만 시험했다. 실제 LLM·실제 GitHub로는 한 번도
   돌리지 않았다. 투입 job의 상태는 메모리에만 있어 서버를 끄면 진행 중이던 job은 사라진다(원장에는 끝난
   결과만 남는다). 테스트의 가짜 서버가 붙는 주소는 127.0.0.1뿐이다.
@@ -213,3 +321,5 @@ node --check lab/static/app.js             # 선택. 프런트 문법 검사 (No
 | — | V1R-10 화면 체크리스트 (사람) | 미실시 |
 | 2026-12-08 | Phase 2 자동 검증 V2-1 (`test_intake.py`, 가짜 엔드포인트) | 테스트로 실행. 건수는 구현 보고 참조 |
 | — | V2-2 실제 로컬 엔드포인트로 연결 테스트·투입 (사람) | 미실시 |
+| 2026-12-09 | Phase 3 V3-1 프록시 경로 (사본 서버), V3-3 `test_targetset.py` | 실행. 건수는 구현 보고 참조 |
+| — | V3-2 폰에서 탭 확인 (사람), 깨끗한 환경 재현 SC-11 | 미실시 |

@@ -37,6 +37,10 @@ TYPES = ("baseline", "repo", "skill", "pipeline", "harness")
 KINDS = ("add", "remove")
 ACTIONS = ("deactivate", "reactivate", "set_baseline", "void", "note")
 ACTORS = ("ui", "cli", "seed", "llm", "agent")
+TS_CERTIFIERS = ("oracle", "candidate")
+TS_K = 2                                     # NC-06: 인증 반복 횟수
+TS_CLASSES = ("certified", "regression", "no_effect", "noisy")
+MAX_ITEMS = 2000
 
 
 class LabError(Exception):
@@ -346,7 +350,7 @@ def validate_measurement(p, dataset: dict) -> list:
         if target["scope"] == "targeted":
             if "reach" not in target:
                 raise bad(code, "target.reach: targeted면 필수다", "target.reach")
-            warnings.append("reach 자기 신고 — 겨냥셋 문항 단위 검증은 아직 하지 않는다")
+            warnings.append("reach 자기 신고 — 등록된 겨냥셋과 대조하지 않았다")
         elif "reach" in target or "effect" in target:
             raise bad(code, "target: scope all이면 reach·effect를 생략한다", "target.reach")
         if "target_set_id" in target and not (isinstance(target["target_set_id"], str)
@@ -459,6 +463,91 @@ def validate_decision(d) -> dict:
     return {"config_id": d["config_id"], "action": d["action"], "reason": reason.strip()}
 
 
+def item_class(item: dict, k: int) -> str:
+    """겨냥 문항 한 개의 분류. ON k회 모두 통과이고 OFF k회 모두 실패일 때만 인증이다 (NC-06)."""
+    on, off = item["on"], item["off"]
+    if on == [1] * k and off == [0] * k:
+        return "certified"
+    if on == [0] * k and off == [1] * k:
+        return "regression"
+    return "no_effect" if on == off and len(set(on)) == 1 else "noisy"
+
+
+def validate_targetset(p) -> dict:
+    """TargetSet 검증 (02 §2.9). 문항이 있으면 서버가 인증 문항 수를 다시 센다.
+
+    겨냥셋은 reach 게이트와 '겨냥 효과' 패널에만 쓴다. 판정 축 값의 분모가 아니다 (NC-05).
+    """
+    code = "invalid_targetset"
+    _only(p, ("id", "config_id", "certifier", "rule", "n_tried", "items", "n_certified",
+              "items_sha256"), "", code)
+    for key in ("id", "config_id"):
+        if not isinstance(p.get(key), str) or not CONFIG_RE.match(p[key]):
+            raise bad(code, f"{key}: 영문·숫자로 시작하는 영문·숫자·점·밑줄·하이픈 1~64자", key)
+    if p.get("certifier") not in TS_CERTIFIERS:
+        raise bad(code, "certifier: " + " | ".join(TS_CERTIFIERS), "certifier")
+    if p.get("rule") != {"k": TS_K} or type(p["rule"]["k"]) is not int:
+        raise bad(code, f"rule: {{\"k\": {TS_K}}} 이어야 한다 (ON·OFF 각 {TS_K}회)", "rule")
+    for key in ("n_tried", "n_certified"):
+        if type(p.get(key)) is not int or p[key] < 0:
+            raise bad(code, f"{key}: 0 이상의 정수여야 한다", key)
+    out = {"id": p["id"], "config_id": p["config_id"], "certifier": p["certifier"],
+           "rule": {"k": TS_K}, "n_tried": p["n_tried"], "n_certified": p["n_certified"]}
+    sha = p.get("items_sha256")
+    if sha is not None and not (isinstance(sha, str) and HEX64_RE.match(sha)):
+        raise bad(code, "items_sha256: 64자리 16진수여야 한다", "items_sha256")
+    items = p.get("items")
+    if items is None:                            # 문항을 내지 않았다. 서버는 세지 못하고 신고값만 남긴다
+        if sha is None:
+            raise bad(code, "items_sha256: 문항(items)을 내지 않으면 문항 파일의 해시가 필요하다",
+                      "items_sha256")
+        if p["n_certified"] > p["n_tried"]:
+            raise bad("count_mismatch", "n_certified: n_tried보다 클 수 없다", "n_certified")
+        out["items_sha256"] = sha.lower()
+        return out
+    if not isinstance(items, list) or len(items) > MAX_ITEMS:
+        raise bad(code, f"items: {MAX_ITEMS}개 이하의 배열이어야 한다", "items")
+    seen, clean = set(), []
+    for n, it in enumerate(items):
+        f = f"items[{n}]"
+        _only(it, ("id", "on", "off"), f, code)
+        iid = _text(it.get("id"), f"{f}.id", code, 1, 120)
+        if iid in seen:
+            raise bad(code, f"{f}.id: 문항 id 중복 ({iid})", f"{f}.id")
+        seen.add(iid)
+        for side in ("on", "off"):
+            runs = it.get(side)
+            if not isinstance(runs, list) or len(runs) != TS_K \
+                    or any(type(r) is not int or r not in (0, 1) for r in runs):
+                raise bad(code, f"{f}.{side}: 통과 1·실패 0을 {TS_K}개 적는다", f"{f}.{side}")
+        clean.append({"id": iid, "on": list(it["on"]), "off": list(it["off"])})
+    counted = sum(item_class(it, TS_K) == "certified" for it in clean)
+    if p["n_tried"] != len(clean):
+        raise bad("count_mismatch", f"n_tried: 문항은 {len(clean)}개인데 {p['n_tried']}로 적었다",
+                  "n_tried")
+    if p["n_certified"] != counted:
+        raise bad("count_mismatch", f"n_certified: 서버가 센 인증 문항은 {counted}개인데 "
+                                    f"{p['n_certified']}로 적었다", "n_certified")
+    if sha is not None and sha.lower() != input_sha(clean):
+        raise bad(code, "items_sha256: 문항의 정규 JSON 해시와 다르다 (생략하면 서버가 계산한다)",
+                  "items_sha256")
+    out.update(items=clean, items_sha256=input_sha(clean))
+    return out
+
+
+def targetset_summary(ts: dict) -> dict:
+    """화면용 요약. 문항 원문은 싣지 않는다. 판정에 쓰이는 값이 아니다."""
+    items = ts.get("items")
+    out = {k: ts[k] for k in ("id", "config_id", "certifier", "n_tried", "n_certified",
+                              "items_sha256")}
+    out.update(k=ts["rule"]["k"], self_certified=ts["certifier"] == "candidate",
+               items_verified=items is not None, breakdown=None)
+    if items is not None:
+        classes = [item_class(it, ts["rule"]["k"]) for it in items]
+        out["breakdown"] = {c: classes.count(c) for c in TS_CLASSES}
+    return out
+
+
 def validate_predicted(p, dataset: dict) -> None:
     """예측 이벤트 페이로드. Phase 1에서는 seed 만 쓴다."""
     code = "contract_violation"
@@ -529,7 +618,7 @@ def replay(events: list) -> dict:
                        "v1 원장이다 (계약·판정 버전이 다르다). 사람이 이 Dataset 디렉터리를 옮긴 뒤 "
                        "seed를 다시 돌린다. 앱은 옛 원장을 변환하거나 지우지 않는다")
     st = {"dataset": dict(first["payload"], created_at=first["at"]), "configs": {},
-          "baseline_id": first["payload"]["baseline_id"], "decisions": [],
+          "baseline_id": first["payload"]["baseline_id"], "decisions": [], "target_sets": {},
           "head": {"seq": events[-1]["seq"], "event_sha256": events[-1]["event_sha256"]}}
     for ev in events[1:]:
         t, p = ev["type"], ev["payload"]
@@ -562,6 +651,8 @@ def replay(events: list) -> dict:
             brief["keys"] = sorted(p["reference"])
             cfg["events"].append(brief)
             cfg["reference"].update(p["reference"])
+        elif t == "target_set_certified":            # 판정 없음. reach 대조와 효과 패널에만 쓴다
+            st["target_sets"][p["id"]] = dict(targetset_summary(p), seq=ev["seq"], at=ev["at"])
         elif t == "decision":
             cfg = st["configs"].get(p["config_id"])
             if cfg is None:
@@ -613,6 +704,15 @@ def _bubble(ref: dict, base_ref: dict) -> dict:
             "diff": simp["value"] - bsimp["value"] if bsimp else None}}
 
 
+def _target_of(st: dict, cfg: dict):
+    """측정이 가리키는 겨냥셋 요약 (표시층). 등록된 겨냥셋이 없으면 None — reach 는 자기 신고다."""
+    target = (cfg.get("measurement") or {}).get("target") or {}
+    ts = st["target_sets"].get(target.get("target_set_id"))
+    if ts is None or ts["config_id"] != cfg["id"]:
+        return None
+    return dict(ts, reach_matches=target.get("reach") == ts["n_certified"])
+
+
 def view_of(st: dict, chain_ok: bool = True) -> dict:
     """02 §5 파생 뷰. 판정·전선은 전부 여기(서버)에서 계산한다."""
     ds, axes = st["dataset"], st["dataset"]["axes"]
@@ -630,7 +730,8 @@ def view_of(st: dict, chain_ok: bool = True) -> dict:
                                  "void", "events") if k in c}
         pooled, kind = in_pool(c), c.get("kind")
         out.update(in_pool=pooled, is_baseline=(cid == bid), live=None, suggest_deactivate_by=[],
-                   on_map=False, shelf_reason=None, shelf_group=None, radar=None)
+                   on_map=False, shelf_reason=None, shelf_group=None, radar=None,
+                   target_set=_target_of(st, c))
         head = ""
         if pooled:
             by = fr["dominated"].get(cid, [])
@@ -698,6 +799,7 @@ def view_of(st: dict, chain_ok: bool = True) -> dict:
                     "n_predicted": len(predicted),
                     "by_verdict": {v: lives.count(v) for v in judge.DOMINANCE_VERDICTS}},
         "configs": configs,
+        "target_sets": sorted(st["target_sets"].values(), key=lambda t: t["seq"]),
         "ledger_head": dict(st["head"], chain_ok=chain_ok),
     }
 
@@ -812,6 +914,20 @@ class Store:
             dataset = st["dataset"]
             warnings = validate_measurement(payload, dataset)
             cid = payload["config"]["id"]
+            target = payload.get("target") or {}
+            ts = st["target_sets"].get(target.get("target_set_id"))
+            if ts is not None and target["scope"] == "targeted":     # 등록된 겨냥셋: reach 를 대조한다
+                if ts["config_id"] != cid:
+                    raise bad("contract_violation", f"target.target_set_id: {ts['id']}는 "
+                              f"{ts['config_id']}의 겨냥셋이다", "target.target_set_id")
+                if target["reach"] != ts["n_certified"]:
+                    raise bad("count_mismatch", f"target.reach: 겨냥셋 {ts['id']}의 인증 문항은 "
+                              f"{ts['n_certified']}개인데 {target['reach']}로 적었다", "target.reach")
+                warnings = [w for w in warnings if not w.startswith("reach 자기 신고")]
+                if ts["self_certified"]:
+                    warnings.append("겨냥셋을 후보 자신이 인증했다 (self_certified)")
+                if not ts["items_verified"]:
+                    warnings.append("겨냥셋 문항이 제출되지 않아 인증 수를 서버가 세지 못했다")
             cfg = st["configs"].get(cid)
             if cfg is not None:
                 if cfg["void"]:
@@ -869,6 +985,19 @@ class Store:
                 out["seq"] = self._append(ds, st["head"], "reference_recorded", actor, payload,
                                           cid)["seq"]
             return out
+
+    def certify(self, ds: str, payload, actor: str) -> dict:
+        """겨냥셋 등록 (02 §2.9). 판정 함수를 부르지 않는다. 인증 문항 수는 서버가 다시 센다."""
+        with self.lock(ds):
+            st = self.state(ds)
+            ts = validate_targetset(payload)
+            if ts["id"] in st["target_sets"]:
+                raise LabError(409, "targetset_exists", f"겨냥셋 {ts['id']}이(가) 이미 있다. "
+                               "다시 인증했으면 새 id로 등록한다", "id")
+            if len(st["target_sets"]) >= MAX_CONFIGS:
+                raise LabError(409, "dataset_full", f"Dataset당 겨냥셋은 {MAX_CONFIGS}개까지다")
+            ev = self._append(ds, st["head"], "target_set_certified", actor, ts, ts["config_id"])
+            return dict(targetset_summary(ts), seq=ev["seq"], input_sha256=ev["input_sha256"])
 
     def append_predicted(self, ds: str, payload, actor: str) -> dict:
         with self.lock(ds):

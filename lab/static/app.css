@@ -332,6 +332,10 @@ tr.diff td, tr.diff th { color: var(--v-reject); font-weight: 600; }
 .kv { display: grid; grid-template-columns: auto 1fr; gap: .1rem .8rem; margin: .5rem 0; }
 .kv dt { color: var(--ink-2); }
 .kv dd { margin: 0; font-weight: 600; }
+.effect { margin: .75rem 0; padding: .6rem .75rem; border: 1px dashed var(--line); border-radius: var(--r-sm); }
+.effect h3 { margin-top: 0; }
+.effect dd { overflow-wrap: anywhere; }
+.page h2.sub { margin-top: 1.25rem; }
 .pair { border: 1px solid var(--line); border-radius: var(--r-md); padding: .2rem .6rem; margin: .4rem 0; }
 .pair summary { cursor: pointer; min-height: var(--tap); display: flex; align-items: center; gap: .3rem; }
 .lane-row { margin: .5rem 0 .8rem; }

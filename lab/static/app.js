@@ -1036,9 +1036,12 @@ function detailPanel(view, cfg) {
       h("tbody", null, cell("eval_set_sha256", (c) => c.eval_set_sha256), cell("n_units", (c) => c.n_units), cell("n_runs", (c) => c.n_runs),
         fixedKeys.map((k) => cell("fixed." + k, (c) => (c.fixed && typeof c.fixed === "object" ? c.fixed[k] : undefined))))));
     const t = cfg.measurement.target;
-    const reachNote = !t ? "기준선 — 겨냥 선언 없음" : t.scope === "all" ? "전체 적용 선언 (겨냥셋 없음)" : `reach 자기 신고 — 겨냥 문항 ${t.reach}개`;
+    const ts = cfg.target_set;
+    const reachNote = !t ? "기준선 — 겨냥 선언 없음" : t.scope === "all" ? "전체 적용 선언 (겨냥셋 없음)"
+      : ts ? `겨냥셋 ${ts.id} — 시도 ${ts.n_tried}문항 중 인증 ${ts.n_certified}문항, reach ${t.reach}` : `reach 자기 신고 — 겨냥 문항 ${t.reach}개 (등록된 겨냥셋 없음)`;
     add(body, h("h3", { text: "겨냥셋" }), h("p", { text: reachNote }),
-      t && t.effect ? h("p", { class: "dim", text: `겨냥 효과(자기 신고, 판정에 쓰지 않음): 인증 ${t.effect.n}문항 중 ON 통과 ${t.effect.on_pass} / OFF 통과 ${t.effect.off_pass}` }) : null);
+      t && t.scope === "targeted" && !ts ? h("a", { class: "btn", href: `#/d/${enc(S.ds)}/targets/${enc(cfg.id)}`, text: "겨냥셋 등록" }) : null);
+    if (ts || (t && t.effect)) add(body, effectPanel(t, ts));
   }
   // 7 예측 분석
   if (cfg.prediction) add(body, analysisCard(cfg, axes, measured));
@@ -1057,6 +1060,23 @@ function detailPanel(view, cfg) {
   }
   // 패널 머리 = 모양 아이콘 + id + 구성 제목(넘치면 말줄임). 판정어는 콜아웃 한 곳에서만 크게 말한다
   return [sheetHead(nameOf(cfg), cfg), body];
+}
+
+// '겨냥 효과' 패널 (NC-05). 표시만 한다. 판정 축 값의 분모가 아니고 판정에 쓰지 않는다
+const CERTIFIER = { oracle: "기준 채점기 (oracle)", candidate: "후보 자신" };
+const TS_CLASS = { certified: "인증", regression: "역효과", no_effect: "효과 없음", noisy: "흔들림" };
+const breakdownText = (ts) => (ts.breakdown ? Object.keys(TS_CLASS).map((k) => `${TS_CLASS[k]} ${ts.breakdown[k]}`).join(" · ") : "문항 미제출 — 서버가 세지 못한 신고값");
+const selfTag = (ts) => (ts.self_certified ? h("span", { class: "tag", text: "자기 인증" }) : null);
+function effectPanel(t, ts) {
+  return h("section", { class: "effect", "aria-label": "겨냥 효과" }, h("h3", { text: "겨냥 효과" }),
+    h("p", { class: "dim", text: "겨냥한 문항에서만 본 참고 정보입니다. 판정은 전체 코호트의 판정 축 값으로만 하고, 이 값은 판정에 쓰지 않습니다." }),
+    h("dl", { class: "kv" },
+      ts ? [h("dt", { text: "인증 주체" }), h("dd", null, CERTIFIER[ts.certifier] || ts.certifier, " ", selfTag(ts)),
+        h("dt", { text: "인증 규칙" }), h("dd", { text: `켠(ON) ${ts.k}회 모두 통과 · 끈(OFF) ${ts.k}회 모두 실패` }),
+        h("dt", { text: "문항 분류" }), h("dd", { text: breakdownText(ts) }),
+        h("dt", { text: "reach 대조" }), h("dd", { text: ts.reach_matches ? "인증 문항 수와 같음" : "인증 문항 수와 다름 — 겨냥셋이 측정 뒤에 등록됐습니다" })] : null,
+      t && t.effect ? [h("dt", { text: "측정에서 (자기 신고)" }), h("dd", { text: `인증 ${t.effect.n}문항 중 ON 통과 ${t.effect.on_pass} / OFF 통과 ${t.effect.off_pass}` })] : null),
+    ts && ts.self_certified ? h("p", { class: "dim", text: "후보 자신이 인증한 겨냥셋입니다. 독립된 채점기(oracle)로 다시 인증하기를 권합니다." }) : null);
 }
 
 // 예측 분석 카드 (FR-11). LLM 이 쓴 글은 전부 글자로만 넣는다. 판정이 아니고 어떤 계산에도 쓰지 않는다
@@ -1127,6 +1147,7 @@ async function renderLedger() {
     h("p", { class: head.chain_ok ? "chain-ok" : "chain-bad", role: "status", text: head.chain_ok ? `사슬 정상 · 이벤트 ${head.seq}건` : `사슬 끊김 seq ${head.broken_seq} — ${head.detail}. 원장은 자동으로 고치지 않습니다. python3 lab/server.py verify ${S.ds}` }),
     h("div", { class: "btn-row filters" }, h("a", { class: "btn", href: `#/d/${enc(S.ds)}`, text: "지도로 돌아가기" }),
       h("a", { class: "btn", href: `api/datasets/${enc(S.ds)}/ledger.jsonl`, download: S.ds + "-ledger.jsonl", text: "원장 내려받기 (JSONL)" }),
+      h("a", { class: "btn", href: `#/d/${enc(S.ds)}/targets`, text: "겨냥셋" }),
       h("label", { for: "f-type" }, "종류 ", fType), h("label", { for: "f-cfg" }, "구성 ", fCfg)),
     h("div", { class: "table-wrap" }, h("table", { class: "ledger" },
       h("thead", null, h("tr", null, ["#", "시각 (KST)", "종류", "구성", "판정", "사슬 (이전 → 이 줄)", "입력 해시"].map((t) => h("th", { scope: "col", text: t })))),
@@ -1186,7 +1207,10 @@ function renderSubmit() {
   const reach = count("17");
   const reachField = field("reach (겨냥 문항 도달 수)", reach, "겨냥형일 때만 적습니다. 0이면 미측정으로 판정됩니다.");
   reachField.hidden = true;   // 전체 적용이면 reach 는 쓰지 않는다
-  scope.addEventListener("change", () => { reachField.hidden = scope.value !== "targeted"; });
+  const tsPick = h("select", null, h("option", { value: "", text: "없음 (reach 자기 신고)" }), view.target_sets.map((s) => h("option", { value: s.id, selected: pre ? s.config_id === pre.id : false, text: `${s.id} — ${s.config_id} · 인증 ${s.n_certified}문항` })));
+  const tsField = field("겨냥셋", tsPick, h("span", null, "등록된 겨냥셋을 고르면 reach가 인증 문항 수와 같아야 합니다. ", h("a", { href: `#/d/${enc(S.ds)}/targets`, text: "겨냥셋 등록" })));
+  tsField.hidden = true;
+  scope.addEventListener("change", () => { reachField.hidden = scope.value !== "targeted"; tsField.hidden = reachField.hidden; });
   const sha = h("input", { type: "text", class: "mono", maxlength: 64, autocomplete: "off", placeholder: "64자리 16진수" });
   const nUnits = count(String(ds.cohort.n_units)), nRuns = count(String(ds.cohort.n_runs));
   const fixed = Object.keys(ds.cohort.fixed).map((k) => ({ k, input: h("input", { type: "text" }) }));
@@ -1223,8 +1247,10 @@ function renderSubmit() {
         if (raw !== "") p.cohort.fixed[f.k] = typeof ds.cohort.fixed[f.k] === "number" && numOrNull(raw) !== null ? Number(raw) : raw;
       }
     }
-    if (scope.value === "targeted") p.target = { scope: "targeted", reach: numOrNull(reach.value) === null ? -1 : numOrNull(reach.value) };
-    else if (type.value !== "baseline") p.target = { scope: "all" };
+    if (scope.value === "targeted") {
+      p.target = { scope: "targeted", reach: numOrNull(reach.value) === null ? -1 : numOrNull(reach.value) };
+      if (tsPick.value) p.target.target_set_id = tsPick.value;
+    } else if (type.value !== "baseline") p.target = { scope: "all" };
     return p;
   };
   const send = async (dry) => {
@@ -1265,7 +1291,7 @@ function renderSubmit() {
         h("strong", { text: REF[r.d.key].name + (r.d.unit ? "(" + r.d.unit + ")" : "") + (r.d.key === "simplicity" ? " — 결정적 값, CI 없음" : "") }),
         field("값", r.v), r.d.key === "simplicity" ? null : [field("CI 하한", r.lo), field("CI 상한", r.hi)],
         field("건수 n", r.n), field("수집 시점", r.when), field("출처", r.source), r.msg))) : null,
-    h("fieldset", null, h("legend", { text: "겨냥 범위" }), field("범위", scope), reachField),
+    h("fieldset", null, h("legend", { text: "겨냥 범위" }), field("범위", scope), reachField, tsField),
     h("fieldset", null, h("legend", { text: "코호트 — 이 측정이 실제로 쓴 조건" }),
       h("div", { class: "section-tools" },
         h("p", { class: "dim", text: "Dataset 값으로 자동으로 채우지 않습니다. 비워 두면 비교불가로 판정됩니다." }),
@@ -1289,6 +1315,65 @@ function renderSubmit() {
     h("div", { class: "btn-row actions" }, h("button", { type: "button", class: "btn", onclick: () => send(true), text: "미리 판정" }),
       h("button", { type: "submit", class: "btn primary", text: "측정을 원장에 기록" }), h("a", { class: "btn", href: `#/d/${enc(S.ds)}`, text: "지도로 돌아가기" })));
   put(app, form);
+}
+
+// ── 겨냥셋 화면 ────────────────────────────────────────────────────────────
+// 인증 문항 수는 서버가 다시 센다. 여기서는 적힌 줄을 문항으로 옮겨 보내기만 한다
+function renderTargets(note) {
+  const view = S.view, ds = view.dataset, pre = S.route.config;
+  const id = h("input", { type: "text", required: true, maxlength: 64, autocomplete: "off", value: pre ? ("ts-" + pre).slice(0, 64) : "", placeholder: "ts-mem-skill-v2" });
+  const cfgId = h("input", { type: "text", required: true, maxlength: 64, autocomplete: "off", value: pre || "", placeholder: "mem-skill-v2" });
+  const certifier = h("select", null, Object.keys(CERTIFIER).map((k) => h("option", { value: k, text: CERTIFIER[k] })));
+  const lines = h("textarea", { rows: 8, class: "mono", spellcheck: "false", placeholder: "q01 1 1 0 0\nq02 1 0 0 0" });
+  const nCert = count("17");
+  const json = h("textarea", { rows: 12, class: "mono", spellcheck: "false" });
+  const errBox = h("p", { class: "form-err", role: "alert", tabindex: -1, hidden: true });
+  let tab = "form";
+  const build = () => {
+    if (tab === "json") return JSON.parse(json.value);
+    const items = lines.value.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => { const w = l.split(/[\s,]+/); return { id: w[0], on: [Number(w[1]), Number(w[2])], off: [Number(w[3]), Number(w[4])] }; });
+    return { id: id.value.trim(), config_id: cfgId.value.trim(), certifier: certifier.value, rule: { k: 2 }, n_tried: items.length,
+      n_certified: numOrNull(nCert.value) === null ? -1 : numOrNull(nCert.value), items };
+  };
+  const send = async () => {
+    errBox.hidden = true;
+    let payload;
+    try { payload = build(); } catch (e) { showError(form, { message: "JSON으로 읽을 수 없습니다: " + e.message }, errBox); return; }
+    try {
+      const res = await api(`api/datasets/${enc(S.ds)}/targetsets`, payload);
+      S.view = await api(`api/datasets/${enc(S.ds)}`);
+      renderTargets(`원장에 기록했습니다: 겨냥셋 ${res.id} — 시도 ${res.n_tried}문항 중 인증 ${res.n_certified}문항` + (res.self_certified ? " · 자기 인증" : ""));
+    } catch (e) { showError(form, e, errBox); }
+  };
+  const formPane = h("div", { class: "pane" },
+    h("fieldset", null, h("legend", { text: "겨냥셋" }), field("겨냥셋 id", id, "영문·숫자·점·밑줄·하이픈. 다시 인증했으면 새 id를 씁니다."), field("겨냥하는 구성 id", cfgId, "측정을 제출할 때 쓸 구성 id와 같아야 합니다."),
+      field("인증 주체", certifier, "후보 자신이 채점했으면 '후보 자신'을 고릅니다. 화면에 자기 인증으로 표시됩니다.")),
+    h("fieldset", null, h("legend", { text: "문항별 실행 결과" }),
+      field("한 줄에 한 문항: 문항id ON1 ON2 OFF1 OFF2 (통과 1 · 실패 0)", lines, "켠(ON) 2회와 끈(OFF) 2회의 결과를 적습니다. 인증되지 않은 문항도 빼지 말고 전부 적습니다."),
+      field("인증 문항 수 (직접 센 값)", nCert, "ON 2회 모두 통과하고 OFF 2회 모두 실패한 문항 수입니다. 서버가 다시 세어 다르면 기록하지 않습니다.")));
+  const jsonPane = h("div", { class: "pane", hidden: true }, field("TargetSet JSON", json, "lab/examples/targetset.sample.json 과 같은 꼴입니다."),
+    field("JSON 파일", h("input", { type: "file", accept: ".json,application/json", onchange: (e) => { const f = e.target.files[0]; if (f) f.text().then((t) => { json.value = t; }); } })));
+  const tabBtn = (key, label) => h("button", { type: "button", role: "tab", class: "tab", "aria-selected": key === tab ? "true" : "false", onclick: (e) => {
+    tab = key; formPane.hidden = key !== "form"; jsonPane.hidden = key !== "json";
+    e.currentTarget.parentNode.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", b === e.currentTarget ? "true" : "false"));
+  }, text: label });
+  const form = h("form", { class: "card page", novalidate: true, onsubmit: (e) => { e.preventDefault(); send(); } },
+    h("h1", { text: "겨냥셋 — " + plain(ds.title) }),
+    h("p", { class: "dim", text: "겨냥셋은 후보가 겨냥하는 문항 묶음입니다. 후보를 켠 2회 모두 통과하고 끈 2회 모두 실패한 문항만 인증됩니다. 인증 문항 수는 측정의 reach와 대조하고 '겨냥 효과' 패널에 보일 뿐, 판정 축 값에는 들어가지 않습니다. 인증 문항이 0개면 그 측정은 미측정으로 판정됩니다." }),
+    note ? h("p", { class: "strip", role: "status", text: note }) : null,
+    view.target_sets.length ? h("div", { class: "table-wrap" }, h("table", { class: "mini" },
+      h("thead", null, h("tr", null, ["겨냥셋", "구성", "인증 주체", "시도", "인증", "문항 분류"].map((t) => h("th", { scope: "col", text: t })))),
+      h("tbody", null, view.target_sets.map((s) => h("tr", null, h("th", { scope: "row", class: "mono", text: s.id }),
+        h("td", { class: "mono" }, byId(s.config_id) ? h("a", { href: `#/d/${enc(S.ds)}/c/${enc(s.config_id)}`, text: s.config_id }) : s.config_id),
+        h("td", null, CERTIFIER[s.certifier] || s.certifier, " ", selfTag(s)), h("td", { class: "num", text: s.n_tried }), h("td", { class: "num", text: s.n_certified }),
+        h("td", { text: breakdownText(s) }))))))
+      : h("p", { class: "dim", text: "등록된 겨냥셋이 없습니다." }),
+    h("h2", { class: "sub", text: "겨냥셋 등록" }),
+    h("div", { class: "tabs", role: "tablist" }, tabBtn("form", "문항 입력"), tabBtn("json", "JSON 붙여넣기")),
+    formPane, jsonPane, errBox,
+    h("div", { class: "btn-row actions" }, h("button", { type: "submit", class: "btn primary", text: "겨냥셋을 원장에 기록" }), h("a", { class: "btn", href: `#/d/${enc(S.ds)}`, text: "지도로 돌아가기" })));
+  put(app, form);
+  if (note) say(note);
 }
 
 // ── 후보 투입 화면 (LLM 추정) ──────────────────────────────────────────────
@@ -1382,6 +1467,7 @@ async function renderIntake() {
 // ── LLM 설정 화면 ──────────────────────────────────────────────────────────
 async function renderSettings(note) {
   const s = await api("api/settings");
+  const tabbed = !["/", "/index.html"].includes(location.pathname);
   // 키는 서버가 되돌려 주지 않는다. 입력 칸은 늘 비어 있고, 저장 여부와 가린 꼴만 보인다
   const fromEnv = (k) => (s.sources[k] === "env" ? ` 지금은 환경변수 ${s.env[k]}의 값을 쓰고 있고, 환경변수가 저장한 값보다 우선합니다.` : "");
   const base = h("input", { type: "text", class: "mono", maxlength: 300, autocomplete: "off", spellcheck: "false", value: s.base_url, placeholder: s.examples.base_url });
@@ -1427,8 +1513,10 @@ async function renderSettings(note) {
       h("p", { class: "dim", text: "주소가 localhost나 127.0.0.1이 아니면 Dataset의 일부와 후보 자료가 이 기기 밖으로 나갑니다. 회사 자료를 넣기 전에 보낼 곳을 확인하세요. 확인은 그 주소에만 유효하고, 주소를 바꾸면 다시 확인해야 합니다." }),
       h("label", { class: "check" }, confirm, "이 엔드포인트로 판정 축 정의, 평가 조건, 기준선·전선 구성의 값, 후보 자료를 보내는 것을 확인합니다.")),
     errBox, result,
-    h("div", { class: "btn-row actions" }, h("button", { type: "submit", class: "btn primary", text: "저장" }),
-      h("button", { type: "button", class: "btn", onclick: test, text: "연결 테스트" }), h("button", { type: "button", class: "btn", onclick: () => window.history.back(), text: "돌아가기" })));
+    // 커맨드센터 탭(접두 경로 아래)에서는 읽기 전용이다. 프록시가 설정 쓰기를 막는다 (NC-11)
+    tabbed ? h("p", { class: "strip warn", text: "커맨드센터 탭에서는 읽기 전용입니다. LLM 설정은 lab을 띄운 기기에서 직접 열어 바꿉니다." }) : null,
+    h("div", { class: "btn-row actions" }, h("button", { type: "submit", class: "btn primary", disabled: tabbed, text: "저장" }),
+      h("button", { type: "button", class: "btn", disabled: tabbed, onclick: test, text: "연결 테스트" }), h("button", { type: "button", class: "btn", onclick: () => window.history.back(), text: "돌아가기" })));
   put(app, form);
 }
 
@@ -1554,6 +1642,7 @@ function parseRoute() {
   if (p[0] === "d" && p[1]) {
     if (p[2] === "ledger") return { page: "ledger", ds: p[1] };
     if (p[2] === "intake") return { page: "intake", ds: p[1] };
+    if (p[2] === "targets") return { page: "targets", ds: p[1], config: p[3] || null };
     if (p[2] === "submit") return { page: "submit", ds: p[1], config: p[3] || null };
     return { page: "map", ds: p[1], config: p[2] === "c" ? p[3] || null : null };
   }
@@ -1597,6 +1686,7 @@ async function render() {
     else if (r.page === "ledger") await renderLedger();
     else if (r.page === "submit") renderSubmit();
     else if (r.page === "intake") await renderIntake();
+    else if (r.page === "targets") renderTargets();
     else if (r.page === "settings") await renderSettings();
     else if (r.page === "new") renderNew();
     else renderList();

@@ -450,7 +450,7 @@ class V2Screens(unittest.TestCase):
         self.assertIn("rotate(-45deg)", self.rule("summary::before"))
         self.assertIn("rotate(45deg)", self.rule("details[open] > summary::before"))
         self.assertIn("position: sticky", self.rule(".actions"))
-        self.assertEqual(js.count('class: "btn-row actions"'), 4)   # 측정 제출, 새 Dataset, 후보 투입, LLM 설정
+        self.assertEqual(js.count('class: "btn-row actions"'), 5)   # 측정 제출, 겨냥셋(P3), 새 Dataset, 후보 투입, LLM 설정
         self.assertEqual(js.count('cli("python3 lab/server.py hash FILE"'), 2)
         self.assertIn("function checkRow(r, ratio)", js)
         self.assertIn('inputmode: "decimal", class: "short"', js)
