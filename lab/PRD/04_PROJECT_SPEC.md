@@ -53,7 +53,7 @@ lab/
 | 메서드 | `GET`과 `POST`만. 삭제·수정 경로가 없다 | `PUT`·`DELETE`·`PATCH`·`OPTIONS`·`HEAD`는 405 `method_not_allowed` |
 | 쓰기 본문 | `Content-Type: application/json`, 1바이트~256KB. 중복 키·`NaN`·`Infinity`·깊이 32 초과는 거부 | 415 `unsupported_media_type`, 413 `too_large`, 400 `invalid_json` |
 | 응답 헤더 | `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Content-Security-Policy`(§6 S3) | — |
-| 오류 형식 | `{"error": {"code", "message", "field"?}}`. `code`는 snake_case, `message`는 한국어. 영어 화면은 `code`에서 영어 문장을 만든다(§4.6) | — |
+| 오류 형식 | `{"error": {"code", "message", "message_en", "field"?}}`. `code`는 snake_case, `message`는 한국어(정본), `message_en`은 같은 세부 사유의 영어판이다(표시용. 원장에 들어가지 않는다). 영어 화면은 `message_en`을 쓴다(§4.6) | — |
 | 그 밖 | 없는 경로는 404 `not_found`, 없는 Dataset은 404 `dataset_not_found`, 처리 중 예외는 500 `internal`(스택·경로를 싣지 않는다). 리다이렉트는 없다 | — |
 
 쓰기는 Dataset별 잠금 하나 안에서 "원장 재생 → 검증 → 판정 계산 → 원장 덧붙이기"를 한다. 그래서 동시 제출이
@@ -75,10 +75,10 @@ lab/
 | GET | `api/datasets/{ds}/ledger.jsonl` | 1 | — | 200 원장 원문(`application/x-ndjson`, `Content-Disposition: attachment`) | 404 `dataset_not_found` | |
 | GET | `api/settings` | 2 | — | 200 `{"configured","base_url","model","host","key_set","key_masked","remote","remote_confirmed","sources","env","examples"}`. 키 원문은 없다 | — | |
 | POST | `api/settings` | 2 | `{"base_url"?,"model"?,"api_key"?,"confirm_remote"?}`. 낸 필드만 바꾼다. `api_key`가 `""`·`null`이면 저장된 키를 지운다 | 200 GET과 같은 꼴 | 400 `invalid_url`·`invalid_settings`, 403 `local_only`(프록시 헤더 `X-Forwarded-For`·`X-Forwarded-Host`·`Forwarded`·`Via` 중 하나라도 있는 요청) | `base_url`이 이 기기 밖의 다른 주소로 바뀌고 본문에 `api_key`가 없으면 저장된 키를 지운다(`key_set=false`) |
-| POST | `api/settings/test` | 2 | `{}` | 200 `{"ok":true,"model","host"}` 또는 `{"ok":false,"code","message"}`(연결 실패는 오류 응답이 아니다) | 403 `local_only`, 409 `llm_not_configured`·`egress_unconfirmed` | |
+| POST | `api/settings/test` | 2 | `{}` | 200 `{"ok":true,"model","host"}` 또는 `{"ok":false,"code","message","message_en"}`(연결 실패는 오류 응답이 아니다) | 403 `local_only`, 409 `llm_not_configured`·`egress_unconfirmed` | |
 | POST | `api/datasets/{ds}/candidates` | 2 | `{"mode":"paste","title","type","kind","text"}` 또는 `{"mode":"github","url","kind"}` | 202 `{"job_id"}` | 400 `invalid_candidate`·`invalid_url`, 409 `llm_not_configured`·`egress_unconfirmed`·`baseline_required`(기준선의 측정값이 없다)·`intake_busy`(다른 투입이 진행 중) | `kind` |
 | GET | `api/datasets/{ds}/candidates/preview` | 2 | — | 200 `{"llm":{"configured","host","model","remote","remote_confirmed"},"has_baseline","send","limits","examples"}`. `send`는 LLM에 나갈 Dataset 쪽 자료 그대로다(§5.2) | 404 `dataset_not_found` | |
-| GET | `api/jobs/{job_id}` | 2 | — | 200 `{"id","dataset","status","stage","calls","config_id","error","created_at"}`. `status`는 `running`·`done`·`failed`, `stage`는 `queued`·`repo`·`llm`·`record`·`done`·`failed`, `error`는 `{"code","message"}` 또는 `null` | 404 `job_not_found`(id는 16진수 16자. job은 메모리에만 있어 서버를 끄면 사라진다) | |
+| GET | `api/jobs/{job_id}` | 2 | — | 200 `{"id","dataset","status","stage","calls","config_id","error","created_at"}`. `status`는 `running`·`done`·`failed`, `stage`는 `queued`·`repo`·`llm`·`record`·`done`·`failed`, `error`는 `{"code","message","message_en"}` 또는 `null` | 404 `job_not_found`(id는 16진수 16자. job은 메모리에만 있어 서버를 끄면 사라진다) | |
 | GET | `api/datasets/{ds}/estimates/brief` | 2 | — | 200 `{"system","schema","send","has_baseline","post","limits"}` | 404 `dataset_not_found` | 에이전트 직접 추정. LLM 설정 불필요 |
 | POST | `api/datasets/{ds}/estimates` | 2 | `{"title","type","kind","text","model","estimate"}`. `model` 필수(1~120자, 기본값 없음). `estimate`는 §5.3 스키마의 객체 | 201 `{"config_id"}` | 400 `invalid_candidate`·`invalid_estimate`(스키마 위반. 재질문 없음), 409 `baseline_required`·`dataset_full`(Dataset의 구성이 이미 500개) | 원장 actor `agent`. lab은 LLM을 부르지 않는다 |
 | POST | `api/datasets/{ds}/targetsets` | 3 | TargetSet([02 §2.9](02_DATA_MODEL.md)): `{"id","config_id","certifier","rule":{"k":2},"n_tried","n_certified","items":[{"id","on":[r,r],"off":[r,r]}]}`. `items` 대신 `items_sha256`만 낼 수 있다(서버가 세지 못함으로 표시) | 201 겨냥셋 요약 `{"id","config_id","certifier","n_tried","n_certified","items_sha256","k","self_certified","items_verified","breakdown","seq","input_sha256"}` | 400 `invalid_targetset`·`count_mismatch`(`n_tried`·`n_certified`가 서버가 센 값과 다름), 404 `dataset_not_found`, 409 `targetset_exists`·`dataset_full`(Dataset의 겨냥셋이 이미 500개) | **신규.** 판정 함수를 호출하지 않는다. 응답에 `verdict`·`items`가 없다 |
@@ -517,9 +517,11 @@ v1 원장은 "옛(v1) 원장입니다"와 서버의 안내 문장. 서버에 닿
 
 **화면 언어.** 한국어가 기본이고 머리 띠의 `EN`/`한` 버튼으로 영어 화면과 오간다. 고른 값은 `localStorage`
 (`pfl-lang`)에 남고 주소의 `?lang=en|ko`가 그보다 우선한다. 화면 문자열은 한국어가 정본이고 `app.js` 끝의 영어
-사전 하나를 거친다(`tests/test_i18n.py`가 빠진 키를 잡는다). 서버 문장은 코드(판정 enum·`relation`·오류 `code`)가
-함께 가면 화면이 코드에서 영어 문장을 만들고, 문장만 가는 세 곳(`notices`·`warnings`·사슬 `detail`)은 응답에
-`*_en` 필드를 덧붙인다. 판정 로직, 원장 형식, 해시 대상 페이로드는 언어와 무관하다. 원장에 저장된 문장과 사용자가
+사전 하나를 거친다(`tests/test_i18n.py`가 빠진 키를 잡는다). 개수가 들어가는 영어 문장은 사전 값의
+`{0|단수|복수}` 꼴로 1건일 때와 그 밖을 가린다. 서버 문장은 코드(판정 enum·`relation`)가 함께 가면 화면이 코드에서
+영어 문장을 만들고, 문장만 가는 곳(`notices`·`warnings`·사슬 `detail`·오류 `message`)은 응답에 `*_en` 필드를
+덧붙인다. 오류의 `message_en`은 `message`와 같은 세부 사유("lo가 hi보다 크다")를 싣고, 그 필드가 없을 때만 화면이
+오류 `code`에서 일반 문장을 만든다. 판정 로직, 원장 형식, 해시 대상 페이로드는 언어와 무관하다. 원장에 저장된 문장과 사용자가
 입력한 이름·설명은 번역하지 않고, 시드(`demo`·`e4`)의 이름·설명만 영어 화면에서 표시용으로 옮긴다.
 
 ### 4.7 반응형 — 360px 폰 포함

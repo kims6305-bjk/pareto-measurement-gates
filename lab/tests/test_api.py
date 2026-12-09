@@ -194,7 +194,7 @@ class Api(unittest.TestCase):
                                 self.call("GET", "/static/../server.py")):
             text = body.decode("utf-8")
             err = json.loads(text)["error"]
-            self.assertEqual(set(err) - {"field"}, {"code", "message"})
+            self.assertEqual(set(err) - {"field"}, {"code", "message", "message_en"})
             for leak in ("Traceback", self.data, str(LAB), ".py", "File \""):
                 self.assertNotIn(leak, text)
 

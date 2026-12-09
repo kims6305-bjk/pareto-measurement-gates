@@ -83,6 +83,7 @@ code, pre, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, m
 pre { background: var(--raised); padding: .6rem; border-radius: var(--r-sm); overflow: auto; max-height: 22rem; white-space: pre-wrap; word-break: break-all; }
 .dim { color: var(--ink-2); font-size: .9375rem; }
 .num { text-align: right; white-space: nowrap; }
+.nb { white-space: nowrap; } /* 쪼개지면 안 되는 조각: 구간 [lo, hi], 수집 시점, 짧은 출처 · n */
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .ico { width: 1.15rem; height: 1.15rem; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -384,16 +385,19 @@ tr.diff td, tr.diff th { color: var(--v-reject); font-weight: 600; }
 /* 레이더 표는 늘 좁은 상세 패널(310~360px) 안에 놓인다. 5열을 한 줄에 두면 표가 패널 밖으로 넘치고,
    .mini td 의 overflow-wrap: anywhere 때문에 끝 열이 한 글자 폭으로 눌려 행이 세로로 늘어난다.
    그래서 한 행을 두 줄로 놓는다: 윗줄 = 축 · 기준선 · 후보, 아랫줄 = Δ·기호(축 아래) · 수집 시점·출처(값 아래).
-   열 폭은 표 전체가 함께 쓴다(subgrid). 머리 행도 같은 두 줄이다 */
-.radar-table { display: grid; grid-template-columns: max-content minmax(0, 1fr) minmax(0, 1fr); }
+   열 폭은 표 전체가 함께 쓴다(subgrid). 머리 행도 같은 두 줄이다.
+   값 열은 쪼개지지 않는 조각(.nb = 구간 [lo, hi]) 폭보다 좁아지지 않고, 자리가 모자라면 첫 열이 먼저 줄어든다 */
+.radar-table { display: grid; grid-template-columns: minmax(min-content, max-content) repeat(2, minmax(min-content, 1fr)); }
 .radar-table thead, .radar-table tbody, .radar-table tr { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
 .radar-table tr { padding: .2rem 0; border-bottom: 1px solid var(--line); }
 .radar-table thead tr { border-bottom: 0; border-radius: var(--r-sm); background: var(--head); }
-.radar-table th, .radar-table td { min-width: 0; padding: .05rem .4rem; border-bottom: 0; }
+.radar-table th, .radar-table td { min-width: 0; padding: .05rem .3rem; border-bottom: 0; }
 .radar-table thead th { border-radius: 0; background: none; white-space: normal; }
 .radar-table td.num { white-space: normal; }
 .radar-table tr > :nth-child(4) { grid-column: 1; }
 .radar-table tr > :nth-child(5) { grid-column: 2 / -1; text-align: right; }
+/* 미측정 행의 사유("미측정 (후보 값 없음)")는 길다. 첫 열을 넓히지 않게 행 전체 폭에 놓는다 */
+.radar-table tr.missing > :nth-child(4) { grid-column: 1 / -1; width: 0; min-width: 100%; }
 .radar-table thead th:nth-child(n+4) { font-weight: 400; }
 .radar-table .dim { font-size: .75rem; }
 /* 행 머리(축 이름)는 글자 단위로 끊기지 않는다. 첫 열은 가장 긴 축 이름의 폭이다 */

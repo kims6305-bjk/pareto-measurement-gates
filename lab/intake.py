@@ -542,9 +542,10 @@ class Intake:
         try:
             chat(eff, [{"role": "user", "content": "ping"}], TEST_TIMEOUT)
         except IntakeError as e:
-            return {"ok": False, "code": e.code, "message": self._scrub(e.message, eff)}
+            return {"ok": False, "code": e.code, "message": self._scrub(e.message, eff),
+                    "message_en": self._scrub(store.en(e.message), eff)}
         except BadReply as e:
-            return {"ok": False, "code": "invalid_reply", "message": e.why}
+            return {"ok": False, "code": "invalid_reply", "message": e.why, "message_en": store.en(e.why)}
         return {"ok": True, "model": eff["model"],
                 "host": urllib.parse.urlsplit(eff["base_url"]).hostname}
 
@@ -615,7 +616,8 @@ class Intake:
             except Exception:  # noqa: BLE001
                 pass
             with self._lock:
-                job.update(status="failed", stage="failed", error={"code": code, "message": message})
+                job.update(status="failed", stage="failed",
+                           error={"code": code, "message": message, "message_en": store.en(message)})
         finally:
             with self._lock:
                 self._busy = False

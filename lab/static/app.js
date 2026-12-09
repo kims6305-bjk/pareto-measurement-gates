@@ -17,17 +17,21 @@ function pickLang() {
 const LANG = pickLang();
 const EN = LANG === "en" ? enDict() : {};
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const PLURAL = /\{(\d)\|((?:[^|{}]|\{\d\})*)\|((?:[^|{}]|\{\d\})*)\}/g;
 function tr(ko, ...args) {
   // {0}·{1}… 자리에 args 를 넣는다. 영어 문장은 자리 순서를 바꾸거나(어순) 안 쓸 수 있다(조사)
+  // 영어 값의 {0|단수|복수} 는 args[0] 이 1 이면 앞, 아니면 뒤를 고른다 (한국어 키에는 없는 꼴이다)
   const s = has(EN, ko) ? EN[ko] : ko;
-  return args.length ? s.replace(/\{(\d)\}/g, (m, i) => String(args[i])) : s;
+  if (!args.length) return s;
+  return s.replace(PLURAL, (m, i, one, many) => (Number(args[i]) === 1 ? one : many)).replace(/\{(\d)\}/g, (m, i) => String(args[i]));
 }
 // 서버가 글자로만 주는 닫힌 어휘(잠정 라벨·바퀴살 사유·카드 머리말): 사전에 있으면 영어로 바꾼다
 const trs = (s) => (typeof s === "string" && has(EN, s) ? EN[s] : s);
 // 서버가 영어판 필드(*_en)를 함께 주는 문장: 영어 화면이면 그쪽을 쓴다
 const en = (ko, enText) => (LANG === "en" && enText !== undefined ? enText : ko);
-// 오류 문장: 한국어는 서버 문장 그대로, 영어는 오류 코드에서 옮긴다
-const errMsg = (e) => (LANG === "en" && e.code ? enError(e.code) : e.message);
+// 오류 문장: 한국어는 서버 문장 그대로다. 영어는 서버가 함께 준 영어판(message_en, 세부 사유까지 같다)을 쓰고,
+// 그 필드가 없는 응답(옛 서버·프록시)만 오류 코드에서 옮긴다
+const errMsg = (e) => (LANG !== "en" ? e.message : e.message_en || (e.code ? enError(e.code) : e.message));
 
 const SVG = "http://www.w3.org/2000/svg";
 const VERDICT = {
@@ -117,6 +121,14 @@ function signed(v) {
   const s = fmt(v);
   return v > 0 && s !== "0" ? "+" + s : s;
 }
+function delta3(v) {
+  // 레이더 Δ(-1~1)는 소수 셋째 자리로 맞춰 적는다. 표시만 그렇고 값은 서버가 준 그대로다
+  if (typeof v !== "number" || !isFinite(v)) return "—";
+  const s = Math.abs(v).toFixed(3);
+  return (Number(s) === 0 ? "" : v > 0 ? "+" : "-") + s;
+}
+// 구간 [lo, hi] 는 좁은 칸에서도 쉼표 뒤에서 갈라지지 않는 한 조각이다
+const ciBox = (lo, hi) => h("span", { class: "nb", text: `[${fmt(lo)}, ${fmt(hi)}]` });
 const enc = encodeURIComponent;
 const axisLabel = (a) => a.name + (a.unit ? "(" + a.unit + ")" : "");
 const say = (text) => { $("live").textContent = ""; window.setTimeout(() => { $("live").textContent = text; }, 30); };
@@ -782,7 +794,7 @@ function configTable(view) {
         // 값 [CI] 아래에 기준선 대비 Δ 와 축별 기호(서버 값)를 색·글리프로 함께 적는다
         const sp = span(c, a.key), sym = c.live && c.live.vs_baseline ? AXIS_MARK[c.live.vs_baseline.axes[a.key]] : null;
         return h("td", { "data-label": axisLabel(a), class: "num" }, h("span", null,
-          sp ? (sp[0] === sp[2] ? fmt(sp[1]) : `${fmt(sp[1])} [${fmt(sp[0])}, ${fmt(sp[2])}]`) : "—",
+          sp ? (sp[0] === sp[2] ? fmt(sp[1]) : [fmt(sp[1]) + " ", ciBox(sp[0], sp[2])]) : "—",
           sp && sym && view.baseline ? h("small", { class: "delta sym-" + sym[0], text: `${sym[1]} ${signed(sp[1] - view.baseline.values[a.key].value)}` }) : null));
       }),
       h("td", { "data-label": tr("참고"), class: "col-ref", text: c.status === "measured" ? refText(c) : "—" }),
@@ -954,19 +966,22 @@ function radarCard(view, cfg) {
   for (const d of view.dataset.reference_fields) units[d.key] = d.unit || "";
   const spokes = {};
   for (const s of card.spokes) spokes[s.key] = s;
-  const val = (r) => (r ? fmt(r.value) + (r.ci ? ` [${fmt(r.ci[0])}, ${fmt(r.ci[1])}]` : "") : "—");
+  const val = (r) => (r ? [fmt(r.value), r.ci ? [" ", ciBox(r.ci[0], r.ci[1])] : null] : "—");
+  // 수집 시점 · 출처 · n: 줄은 시점 뒤에서만 바뀐다. 짧은 출처는 n 과 한 조각이고, 긴 출처는 낱말 사이에서 접히되 n 이 끝 낱말에 붙는다
+  const origin = (m) => [h("span", { class: "nb", text: m.collected_at + " ·" }), " ",
+    String(m.source).length <= 24 ? h("span", { class: "nb", text: `${m.source} · n=${m.n}` }) : `${m.source} · n=${m.n}`];
   const rows = WHEEL.map((key) => {
     const s = spokes[key], measured = s.state === "measured", mine = cfg.reference ? cfg.reference[key] : null;
     const sym = measured && s.symbol ? SPOKE_SYM[s.symbol] : null;
     const xy = key === "accuracy" && mine ? axes.slice(0, 2).map((a) => { const sp = span(cfg, a.key); return a.name + " " + (sp ? fmt(sp[1]) : "—"); }).join(" · ") : null;
     return h("tr", { class: measured ? null : "missing" },
       h("th", { scope: "row" }, REF[key].name + (units[key] ? "(" + units[key] + ")" : ""), xy ? h("small", { class: "dim", text: " " + xy }) : null),
-      h("td", { class: "num", text: val(baseRef[key]) }),
-      h("td", { class: "num", text: cfg.is_baseline ? tr("(기준원)") : val(mine) }),
+      h("td", { class: "num" }, val(baseRef[key])),
+      h("td", { class: "num" }, cfg.is_baseline ? tr("(기준원)") : val(mine)),
       h("td", null, measured
-        ? (cfg.is_baseline ? tr("기준") : [signed(s.delta) + " ", sym ? h("b", { class: "sym-" + sym[0], text: s.symbol + " " + sym[1] }) : null])
+        ? (cfg.is_baseline ? tr("기준") : [delta3(s.delta) + " ", sym ? h("b", { class: "sym-" + sym[0], text: s.symbol + " " + sym[1] }) : null])
         : tr("미측정") + (s.reason ? " (" + trs(s.reason) + ")" : "")),
-      h("td", { class: "dim", text: mine ? `${mine.collected_at} · ${mine.source} · n=${mine.n}` : "" }));
+      h("td", { class: "dim" }, mine ? origin(mine) : null));
   });
   // 카드 제목의 큰 글자는 반원 요약("성능 ~ · 운영 ▲")이다. 판정은 위의 콜아웃 한 곳에서 크게 말하고,
   // 여기서는 서버가 준 판정 이름을 작은 글자로만 덧붙인다(같은 판정을 여러 번 크게 되풀이하지 않는다).
@@ -1729,7 +1744,13 @@ async function render() {
       S.home = true;
       if (start) { location.hash = `#/d/${enc(start.id)}`; return; }
     }
-    if (r.ds) { if (S.ds !== r.ds || !S.view) { S.ds = r.ds; S.view = null; S.view = await api(`api/datasets/${enc(r.ds)}`); } } else { S.ds = null; S.view = null; }
+    if (r.ds) {
+      if (S.ds !== r.ds || !S.view) {
+        S.ds = r.ds; S.view = null;
+        // 사슬이 끊긴 원장도 원장 화면은 열린다(끊긴 곳 앞까지 보인다). 그 밖의 화면은 아래 오류 안내로 간다
+        try { S.view = await api(`api/datasets/${enc(r.ds)}`); } catch (e) { if (!(r.page === "ledger" && e.code === "ledger_corrupt")) throw e; }
+      }
+    } else { S.ds = null; S.view = null; }
     const pick = $("ds-select");
     put(pick, h("option", { value: "", text: tr("Dataset 목록") }), S.list.map((d) => h("option", { value: d.id, selected: d.id === S.ds, text: plain(d.title) })));
     for (const [node, path] of [[$("nav-submit"), "/submit"], [$("nav-ledger"), "/ledger"]]) {
@@ -1906,14 +1927,14 @@ function enDict() {
     "기준선 ": "Baseline ",
     "기준선 없음": "No baseline",
     "평가셋 ": "eval set ",
-    "{0}문항 · {1}회": "{0} items · {1} runs",
+    "{0}문항 · {1}회": "{0} {0|item|items} · {1} {1|run|runs}",
     "이전 코호트: ": "Previous cohort: ",
-    "원장 사슬 정상 · {0}건": "Ledger chain intact · {0} events",
-    "원장 사슬 끊김 · {0}건": "Ledger chain broken · {0} events",
-    "채택 후보 {0}건 — {1}{2} 기준선 {3}{4} 지배합니다.": "Adopt candidates ({0}): {1} — dominating baseline {3}.",
+    "원장 사슬 정상 · {0}건": "Ledger chain intact · {0} {0|event|events}",
+    "원장 사슬 끊김 · {0}건": "Ledger chain broken · {0} {0|event|events}",
+    "채택 후보 {0}건 — {1}{2} 기준선 {3}{4} 지배합니다.": "{0|Adopt candidate|Adopt candidates} ({0}): {1} — dominating baseline {3}.",
     "미결 {0}건 — {1}{2} 기준선 {3}{4} 구간이 겹칩니다. 더 큰 코호트로 다시 재야 가릴 수 있습니다.": "Unresolved ({0}): {1} — intervals overlap baseline {3}. Only a re-measurement with a larger cohort can settle it.",
-    "상충 {0}건 — {1}{2} 한 축은 낫고 한 축은 못합니다. 사람이 결정합니다.": "Trade-offs ({0}): {1} — better on one axis, worse on the other. A person decides.",
-    "후보 {0}건 모두 탈락 — 기준선 {1}{2} 지배합니다.": "All {0} candidates rejected — baseline {1} dominates.",
+    "상충 {0}건 — {1}{2} 한 축은 낫고 한 축은 못합니다. 사람이 결정합니다.": "{0|Trade-off|Trade-offs} ({0}): {1} — better on one axis, worse on the other. A person decides.",
+    "후보 {0}건 모두 탈락 — 기준선 {1}{2} 지배합니다.": "{0|The only candidate is|All {0} candidates are} rejected — baseline {1} dominates.",
     "토큰 값 없음": "No token value",
     "빼기 후보": "Removal candidate",
     "서로 지배 안 함": "Not dominated by each other",
@@ -1964,7 +1985,7 @@ function enDict() {
     "상세 시트 크기 바꾸기": "Resize the detail sheet",
     "+ 측정": "+ Measure",
     "상세 닫기": "Close details",
-    "레이더 카드 {0}. 측정된 축 {1}개, 미측정 {2}개. 값은 아래 표에 있습니다": "Radar card {0}. {1} axes measured, {2} not measured. Values are in the table below",
+    "레이더 카드 {0}. 측정된 축 {1}개, 미측정 {2}개. 값은 아래 표에 있습니다": "Radar card {0}. {1} {1|axis|axes} measured, {2} not measured. Values are in the table below",
     "성능 {0} · 운영 {1}": "Performance {0} · Operations {1}",
     "위: 성능 (과제 평가셋)": "Upper half: performance (task eval set)",
     "아래: 운영 (인벤토리·로그)": "Lower half: operations (inventory, logs)",
@@ -2015,8 +2036,8 @@ function enDict() {
     "이 측정": "This measurement",
     "기준선 — 겨냥 선언 없음": "Baseline — no target declared",
     "전체 적용 선언 (겨냥셋 없음)": "Declared as applying to all items (no target set)",
-    "겨냥셋 {0} — 시도 {1}문항 중 인증 {2}문항, reach {3}": "Target set {0} — {2} of {1} tried items certified, reach {3}",
-    "reach 자기 신고 — 겨냥 문항 {0}개 (등록된 겨냥셋 없음)": "Self-reported reach — {0} targeted items (no registered target set)",
+    "겨냥셋 {0} — 시도 {1}문항 중 인증 {2}문항, reach {3}": "Target set {0} — {2} of {1} tried {1|item|items} certified, reach {3}",
+    "reach 자기 신고 — 겨냥 문항 {0}개 (등록된 겨냥셋 없음)": "Self-reported reach — {0} targeted {0|item|items} (no registered target set)",
     "겨냥셋": "Target set",
     "겨냥셋 등록": "Register a target set",
     "기록": "History",
@@ -2036,13 +2057,13 @@ function enDict() {
     "겨냥한 문항에서만 본 참고 정보입니다. 판정은 전체 코호트의 판정 축 값으로만 하고, 이 값은 판정에 쓰지 않습니다.": "Reference information seen on the targeted items only. The verdict uses the verdict-axis values of the whole cohort and nothing here.",
     "인증 주체": "Certifier",
     "인증 규칙": "Certification rule",
-    "켠(ON) {0}회 모두 통과 · 끈(OFF) {1}회 모두 실패": "all {0} ON runs pass · all {1} OFF runs fail",
+    "켠(ON) {0}회 모두 통과 · 끈(OFF) {1}회 모두 실패": "{0|the ON run passes|all {0} ON runs pass} · {1|the OFF run fails|all {1} OFF runs fail}",
     "문항 분류": "Item classes",
     "reach 대조": "Reach check",
     "인증 문항 수와 같음": "Equals the number of certified items",
     "인증 문항 수와 다름 — 겨냥셋이 측정 뒤에 등록됐습니다": "Differs from the number of certified items — the target set was registered after the measurement",
     "측정에서 (자기 신고)": "From the measurement (self-reported)",
-    "인증 {0}문항 중 ON 통과 {1} / OFF 통과 {2}": "Of {0} certified items: ON passed {1} / OFF passed {2}",
+    "인증 {0}문항 중 ON 통과 {1} / OFF 통과 {2}": "Of {0} certified {0|item|items}: ON passed {1} / OFF passed {2}",
     "후보 자신이 인증한 겨냥셋입니다. 독립된 채점기(oracle)로 다시 인증하기를 권합니다.": "This target set was certified by the candidate itself. Re-certifying with an independent scorer (oracle) is recommended.",
     "좋아짐": "better",
     "나빠짐": "worse",
@@ -2078,7 +2099,7 @@ function enDict() {
     "페이로드": "Payload",
     "조건에 맞는 이벤트가 없습니다.": "No events match the filter.",
     "원장 — ": "Ledger — ",
-    "사슬 정상 · 이벤트 {0}건": "Chain intact · {0} events",
+    "사슬 정상 · 이벤트 {0}건": "Chain intact · {0} {0|event|events}",
     "사슬 끊김 seq {0} — {1}. 원장은 자동으로 고치지 않습니다. python3 lab/server.py verify {2}": "Chain broken at seq {0} — {1}. The ledger is never repaired automatically. python3 lab/server.py verify {2}",
     "지도로 돌아가기": "Back to the map",
     "원장 내려받기 (JSONL)": "Download the ledger (JSONL)",
@@ -2103,7 +2124,7 @@ function enDict() {
     "reach (겨냥 문항 도달 수)": "reach (targeted items reached)",
     "겨냥형일 때만 적습니다. 0이면 미측정으로 판정됩니다.": "Only for a targeted candidate. A reach of 0 gets a not-measured verdict.",
     "없음 (reach 자기 신고)": "None (self-reported reach)",
-    "{0} — {1} · 인증 {2}문항": "{0} — {1} · {2} items certified",
+    "{0} — {1} · 인증 {2}문항": "{0} — {1} · {2} {2|item|items} certified",
     "등록된 겨냥셋을 고르면 reach가 인증 문항 수와 같아야 합니다. ": "With a registered target set selected, reach must equal its number of certified items. ",
     "64자리 16진수": "64 hex digits",
     "JSON으로 읽을 수 없습니다: ": "Cannot parse as JSON: ",
@@ -2147,7 +2168,7 @@ function enDict() {
     "JSON 붙여넣기": "Paste JSON",
     "미리 판정": "Preview verdict",
     "측정을 원장에 기록": "Record the measurement in the ledger",
-    "원장에 기록했습니다: 겨냥셋 {0} — 시도 {1}문항 중 인증 {2}문항": "Recorded in the ledger: target set {0} — {2} of {1} tried items certified",
+    "원장에 기록했습니다: 겨냥셋 {0} — 시도 {1}문항 중 인증 {2}문항": "Recorded in the ledger: target set {0} — {2} of {1} tried {1|item|items} certified",
     " · 자기 인증": " · self-certified",
     "겨냥셋 id": "Target set id",
     "영문·숫자·점·밑줄·하이픈. 다시 인증했으면 새 id를 씁니다.": "Letters, digits, dot, underscore, hyphen. After re-certifying, use a new id.",
@@ -2184,7 +2205,7 @@ function enDict() {
     "후보": "Candidate",
     "구성 id는 제목에서 만듭니다(영문·숫자). 한글뿐이면 candidate가 됩니다.": "The configuration id is made from the title (letters and digits). A title with neither becomes candidate.",
     "후보 자료": "Candidate material",
-    "설명, SKILL.md, diff 같은 글을 붙여넣습니다. {0}자 이상.": "Paste text such as a description, a SKILL.md or a diff. At least {0} characters.",
+    "설명, SKILL.md, diff 같은 글을 붙여넣습니다. {0}자 이상.": "Paste text such as a description, a SKILL.md or a diff. At least {0} {0|character|characters}.",
     "공개 GitHub 레포": "Public GitHub repository",
     "레포 주소": "Repository address",
     "공개 레포의 설명·README·파일 목록·정해진 설정 파일만 읽습니다. 내려받거나 실행하지 않습니다. 비공개 레포는 붙여넣기로 넣으세요.": "Only the description, the README, the file list and configuration files with fixed names of a public repository are read. Nothing is downloaded or executed. For a private repository, paste the material instead.",
@@ -2200,8 +2221,8 @@ function enDict() {
     "이 기기 안": "on this machine",
     "LLM 설정": "LLM settings",
     "LLM에 보내는 것과 보내지 않는 것": "What is and is not sent to the LLM",
-    "판정 축 정의 {0}개 (이름·분자·분모·설명)": "{0} verdict-axis definitions (name, numerator, denominator, description)",
-    "평가 조건: 문항 수 {0}, 반복 {1}회": "Evaluation conditions: {0} items, {1} runs",
+    "판정 축 정의 {0}개 (이름·분자·분모·설명)": "{0} verdict-axis {0|definition|definitions} (name, numerator, denominator, description)",
+    "평가 조건: 문항 수 {0}, 반복 {1}회": "Evaluation conditions: {0} {0|item|items}, {1} {1|run|runs}",
     "기준선과 전선 구성의 판정 축 값: ": "Verdict-axis values of the baseline and front configurations: ",
     "여기에 넣는 후보 자료": "The candidate material entered here",
     "보내지 않는 것: 평가셋 해시, 고정 조건, 원장, 참고 필드 값, 다른 Dataset.": "Not sent: the eval-set hash, fixed conditions, the ledger, reference-field values, other Datasets.",
@@ -2291,7 +2312,7 @@ function enDict() {
     "새 Dataset": "New Dataset",
     " 옛(v1) 원장 — 사람이 디렉터리를 옮긴 뒤 seed를 다시 돌려야 합니다": " Old (v1) ledger — a person must move the directory away and run seed again",
     " 원장 손상": " Ledger corrupt",
-    " 구성 {0} · 기준선 {1} · 판정 축 {2}": " {0} configurations · baseline {1} · {2} verdict axes",
+    " 구성 {0} · 기준선 {1} · 판정 축 {2}": " {0} {0|configuration|configurations} · baseline {1} · {2} verdict {2|axis|axes}",
     "Dataset 목록": "Dataset list",
     "Dataset을 먼저 고르세요": "Choose a Dataset first",
     "원장이 손상됐습니다": "The ledger is corrupt",
@@ -2418,5 +2439,5 @@ function enError(code) {
     "too_large": "The body is too large.",
     "unsupported_media_type": "Only application/json is accepted."
   };
-  return own(text, code) ? text[code] : "The request was refused (" + code + ").";
+  return has(text, code) ? text[code] : "The request was refused (" + code + ").";
 }

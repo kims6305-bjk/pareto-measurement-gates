@@ -44,14 +44,14 @@ MAX_ITEMS = 2000
 
 
 class LabError(Exception):
-    """API 오류. status 는 HTTP 코드, code 는 snake_case, message 는 한국어."""
+    """API 오류. status 는 HTTP 코드, code 는 snake_case, message 는 한국어(정본), message_en 은 그 영어판."""
 
     def __init__(self, status: int, code: str, message: str, field: str = ""):
         super().__init__(message)
         self.status, self.code, self.message, self.field = status, code, message, field
 
     def body(self) -> dict:
-        err = {"code": self.code, "message": self.message}
+        err = {"code": self.code, "message": self.message, "message_en": en(self.message)}
         if self.field:
             err["field"] = self.field
         return {"error": err}
@@ -92,12 +92,236 @@ EN_SENTENCES = [(re.compile(p), r) for p, r in (
 )]
 
 
+def _n(n: str, one: str, many: str) -> str:
+    return f"{n} {one if n == '1' else many}"
+
+
+# 오류 문장 (응답의 error.message_en). 대부분 "필드: 사유" 꼴이고, en() 이 필드 이름을 떼어 사유만 여기서 찾는다.
+# 사유 안에 다른 문장이 들어가는 것(사슬 사유·LLM 응답 검증 사유)은 함수로 적어 안쪽 문장도 옮긴다.
+# tests/test_i18n.py 가 오류를 만드는 모든 곳의 문장에 짝이 있는지 확인한다.
+_REPLY_PARTS = {"최상위": "top level", "axes 항목": "axes entry", "target_items 항목": "target_items entry"}
+EN_SENTENCES += [(re.compile(p), r) for p, r in (
+    # 공통 형식
+    (r"(\d+)~(\d+)자 문자열이어야 한다", r"must be a string of \1 to \2 characters"),
+    (r"제어문자·방향 제어문자를 넣을 수 없다", "control characters and direction-control characters are not allowed"),
+    (r"객체여야 한다", "must be an object"),
+    (r"모르는 필드 (.+)", r"unknown field: \1"),
+    (r"true 또는 false", "true or false"),
+    (r"형식 오류", "malformed"),
+    (r"id 형식 오류", "malformed id"),
+    (r"키 형식 오류", "malformed key"),
+    (r"64자리 16진수여야 한다", "must be 64 hex digits"),
+    (r"64자리 16진수여야 한다\. `python3 lab/server\.py hash FILE`로 계산한다",
+     "must be 64 hex digits. Compute it with `python3 lab/server.py hash FILE`"),
+    (r"1 이상의 정수여야 한다", "must be an integer of 1 or more"),
+    (r"0 이상의 정수여야 한다", "must be an integer of 0 or more"),
+    (r"0 이상의 정수", "an integer of 0 or more"),
+    (r"유한한 수여야 한다", "must be a finite number"),
+    (r"(\d+)개 이하의 배열이어야 한다", r"must be an array of at most \1 entries"),
+    (r"(\d+)개 이하의 배열", r"an array of at most \1 entries"),
+    (r"(\".+\") 이어야 한다", r"must be \1"),
+    (r"영문·숫자로 시작하는 영문·숫자·점·밑줄·하이픈 1~64자",
+     "1 to 64 letters, digits, dots, underscores or hyphens, starting with a letter or digit"),
+    # Dataset 정의 (축·참고 필드·코호트)
+    (r"판정 축은 2개\(예외로 3개\)여야 한다\. 4개 이상은 받지 않는다",
+     "there must be 2 verdict axes (3 as an exception). 4 or more are not accepted"),
+    (r"영소문자로 시작하는 영소문자·숫자·밑줄 1~32자",
+     "1 to 32 lowercase letters, digits or underscores, starting with a lowercase letter"),
+    (r"축 key 중복 \((.+)\)", r"duplicate axis key (\1)"),
+    (r"참고 필드 키\((.+)\)와 겹친다", r"collides with the reference field key (\1)"),
+    (r"판정 축은 higher만 받는다", "a verdict axis accepts higher only"),
+    (r"판정 축은 interval\(CI 필수\)만 받는다", "a verdict axis accepts interval only (CI required)"),
+    (r"0~8개의 배열이어야 한다", "must be an array of 0 to 8 entries"),
+    (r"카탈로그에 없는 참고 필드다 \((.+)\)", r"not a reference field in the catalog (\1)"),
+    (r"참고 필드 중복 \((.+)\)", r"duplicate reference field (\1)"),
+    (r"키 16개 이하의 객체여야 한다", "must be an object with at most 16 keys"),
+    (r"비어 있지 않은 문자열 또는 수여야 한다", "must be a non-empty string or a number"),
+    (r"영소문자·숫자로 시작하는 영소문자·숫자·밑줄·하이픈 1~40자",
+     "1 to 40 lowercase letters, digits, underscores or hyphens, starting with a lowercase letter or digit"),
+    (r"승계 Dataset의 축은 원본과 같아야 한다", "the axes of a derived Dataset must equal the source's"),
+    (r"승계 Dataset의 참고 필드 선언은 원본과 같아야 한다",
+     "the reference field declaration of a derived Dataset must equal the source's"),
+    (r"세 번째 판정 축은 예외다\. 사유를 20~600자로 적어야 한다",
+     "a third verdict axis is an exception. Give the reason in 20 to 600 characters"),
+    (r"판정 축이 2개면 넣지 않는다", "not allowed when there are 2 verdict axes"),
+    (r"기준선\(현재 시스템\)이 될 구성 id가 필요하다",
+     "the configuration id that will be the baseline (the current system) is required"),
+    # 측정 계약
+    (r"기준선에는 kind를 넣지 않는다", "a baseline takes no kind"),
+    (r"기준선이 아니면 add\(더하기\) 또는 remove\(빼기\)가 필수다",
+     "add (addition) or remove (removal) is required unless it is the baseline"),
+    (r"계약 v2로 다시 만드세요 \((.+)\)", r"rebuild it with contract v2 (\1)"),
+    (r"Dataset에 없는 축이다 \(오타가 아닌지 확인\)", "not an axis of this Dataset (check for a typo)"),
+    (r"판정 축은 \[0,1\] 비율이어야 한다", "a verdict axis must be a ratio in [0,1]"),
+    (r"유한한 수 2개 \[lo, hi\]", "two finite numbers [lo, hi]"),
+    (r"lo가 hi보다 크다", "lo is greater than hi"),
+    (r"value가 CI 밖", "value is outside the CI"),
+    (r"판정 축의 CI는 \[0,1\] 안이어야 한다", "the CI of a verdict axis must lie within [0,1]"),
+    (r"분모 건수는 1 이상의 정수여야 한다", "the denominator count must be an integer of 1 or more"),
+    (r"baseline이 아닌 구성은 target 블록이 필수다",
+     "a configuration other than the baseline requires a target block"),
+    (r"all 또는 targeted", "all or targeted"),
+    (r"targeted면 필수다", "required when the scope is targeted"),
+    (r"scope all이면 reach·effect를 생략한다", "omit reach and effect when the scope is all"),
+    (r"reach와 같아야 한다", "must equal reach"),
+    (r"통과 수가 n보다 크다", "a pass count is greater than n"),
+    (r"본문이 256KB를 넘는다", "The body exceeds 256KB"),
+    (r"(\S+)는 (\S+)의 겨냥셋이다", r"\1 is the target set of \2"),
+    (r"겨냥셋 (\S+)의 인증 문항은 (\d+)개인데 (.+)로 적었다",
+     lambda m: f"target set {m[1]} has {_n(m[2], 'certified item', 'certified items')} but {m[3]} was stated"),
+    (r"기준선\((.*)\)만 baseline이고, 기준선은 baseline이어야 한다",
+     r"only the baseline (\1) is of type baseline, and the baseline must be of type baseline"),
+    (r"baseline required: (.+) — 현재 시스템을 먼저 등록해야 한다",
+     lambda m: "baseline required: " + ("(not designated)" if m[1] == "(지정 안 됨)" else m[1])
+     + " — register the current system first"),
+    (r"Dataset당 구성은 (\d+)개까지다", r"A Dataset holds at most \1 configurations"),
+    (r"Dataset당 겨냥셋은 (\d+)개까지다", r"A Dataset holds at most \1 target sets"),
+    # 참고 필드
+    (r"Dataset이 선언하지 않은 참고 필드다", "a reference field this Dataset does not declare"),
+    (r"값이 있어야 한다", "a value is required"),
+    (r"\[0,1\] 비율이어야 한다", "must be a ratio in [0,1]"),
+    (r"0 이상의 유한한 수여야 한다", "must be a finite number of 0 or more"),
+    (r"\[lo, hi\] 또는 null을 적어야 한다", "give [lo, hi] or null"),
+    (r"(\w+)는 결정적 값이라 CI를 받지 않는다 \(null\)", r"\1 is a deterministic value and takes no CI (null)"),
+    (r"lo ≤ value ≤ hi 인 유한한 수 2개여야 한다", "must be two finite numbers with lo ≤ value ≤ hi"),
+    (r"값을 만든 건수\(1 이상의 정수\)가 필요하다",
+     "the count behind the value (an integer of 1 or more) is required"),
+    (r"수집 시점\(ISO-8601 시각 또는 시작/끝\)이 필요하다",
+     "the collection time (an ISO-8601 time or start/end) is required"),
+    (r"출처가 필요하다", "a source is required"),
+    (r"판정 축 값이 없는 구성에는 낼 수 없다", "cannot be submitted for a configuration without verdict-axis values"),
+    (r"\(X \+ Y\) ÷ 2 = (\S+) 와 같아야 한다", r"must equal (X + Y) ÷ 2 = \1"),
+    (r"참고 필드 값이 1개 이상 있어야 한다", "at least one reference field value is required"),
+    (r"예측 구성에는 참고 필드를 낼 수 없다", "Reference fields cannot be submitted for a predicted configuration"),
+    # 결정
+    (r"사유를 5~600자로 적어야 한다", "give the reason in 5 to 600 characters"),
+    (r"무효 처리된 구성에는 메모만 남길 수 있다", "Only a note can be left on a voided configuration"),
+    (r"측정된 구성에만 할 수 있다", "Possible only for a measured configuration"),
+    (r"이미 비활성이다", "Already inactive"),
+    (r"이미 활성이다", "Already active"),
+    (r"측정되고 활성이며 판정 축 값이 있는 구성만 기준선이 될 수 있다",
+     "Only a measured, active configuration with verdict-axis values can become the baseline"),
+    (r"이미 기준선이다", "Already the baseline"),
+    # 겨냥셋
+    (r"\{\"k\": (\d+)\} 이어야 한다 \(ON·OFF 각 (\d+)회\)", r'must be {"k": \1} (\2 runs each for ON and OFF)'),
+    (r"문항\(items\)을 내지 않으면 문항 파일의 해시가 필요하다", "without items, the hash of the items file is required"),
+    (r"n_tried보다 클 수 없다", "cannot be greater than n_tried"),
+    (r"문항 id 중복 \((.+)\)", r"duplicate item id (\1)"),
+    (r"통과 1·실패 0을 (\d+)개 적는다", r"give \1 values, 1 for pass and 0 for fail"),
+    (r"문항은 (\d+)개인데 (.+)로 적었다",
+     lambda m: f"{_n(m[1], 'item was', 'items were')} submitted but {m[2]} was stated"),
+    (r"서버가 센 인증 문항은 (\d+)개인데 (.+)로 적었다",
+     lambda m: f"the server counted {_n(m[1], 'certified item', 'certified items')} but {m[2]} was stated"),
+    (r"문항의 정규 JSON 해시와 다르다 \(생략하면 서버가 계산한다\)",
+     "differs from the canonical JSON hash of the items (omit it and the server computes it)"),
+    (r"겨냥셋 (\S+)이\(가\) 이미 있다\. 다시 인증했으면 새 id로 등록한다",
+     r"Target set \1 already exists. After re-certifying, register it under a new id"),
+    # 예측
+    (r"축 key가 각각 정확히 한 번씩 있어야 한다", "each axis key must appear exactly once"),
+    (r"\{lo, hi\} 이고 lo ≤ hi", "{lo, hi} with lo ≤ hi"),
+    (r"이미 있는 구성은 예측으로 되돌리지 않는다", "an existing configuration is not turned back into a prediction"),
+    # 원장·Dataset
+    (r"v1 원장이다 \(계약·판정 버전이 다르다\)\. 사람이 이 Dataset 디렉터리를 옮긴 뒤 seed를 다시 돌린다\. "
+     r"앱은 옛 원장을 변환하거나 지우지 않는다",
+     "This is a v1 ledger (the contract and judge versions differ). A person moves this Dataset directory away "
+     "and runs seed again. The app does not convert or delete old ledgers"),
+    (r"그런 Dataset이 없다", "No such Dataset"),
+    (r"원장이 seq (\S+)에서 끊겼다: (.*)\. 원장은 자동으로 고치지 않는다",
+     lambda m: f"The ledger is broken at seq {m[1]}: {en(m[2])}. The ledger is never repaired automatically"),
+    (r"이벤트 한 줄이 512KB를 넘는다", "An event line exceeds 512KB"),
+    (r"승계 원본 Dataset이 없다", "The source Dataset does not exist"),
+    (r"Dataset (\S+)이\(가\) 이미 있다", r"Dataset \1 already exists"),
+    (r"그런 구성이 없다", "No such configuration"),
+    (r"원장 안의 코호트가 섞여 있다: (.+)", lambda m: "The cohorts inside the archive are mixed: " + en(m[1])),
+    (r"코호트 누락", "cohort missing"),
+    (r"모르는 코호트 필드 (.+)", r"unknown cohort field: \1"),
+    (r"(\S+) 누락 또는 형식 오류", r"\1 missing or malformed"),
+    (r"기준 코호트 형식 오류", "the reference cohort is malformed"),
+    (r"eval_set_sha256 불일치", "eval_set_sha256 mismatch"),
+    (r"fixed 키 집합 불일치 \((.*)\)", r"the sets of fixed keys differ (\1)"),
+    (r"fixed\.(\S+) 불일치 \((.*)\)", r"fixed.\1 mismatch (\2)"),
+    # HTTP 경로 (server.py)
+    (r"이 Host로는 접속할 수 없다", "This Host is not allowed"),
+    (r"다른 출처의 요청은 받지 않는다", "Requests from another origin are refused"),
+    (r"GET과 POST만 받는다\. 삭제·수정 경로는 없다",
+     "Only GET and POST are accepted. There are no delete or update routes"),
+    (r"서버 오류", "Server error"),
+    (r"after·limit는 정수여야 한다", "after and limit must be integers"),
+    (r"그런 경로가 없다", "No such path"),
+    (r"application/json만 받는다", "Only application/json is accepted"),
+    (r"본문은 1바이트~256KB여야 한다", "The body must be 1 byte to 256KB"),
+    (r"JSON으로 읽을 수 없다 \(중복 키·NaN·깊은 중첩 포함\)",
+     "Cannot be parsed as JSON (duplicate keys, NaN and deep nesting are refused as well)"),
+    (r"LLM 설정은 이 기기에서 직접 열었을 때만 바꾼다",
+     "LLM settings can be changed only when the lab is opened directly on this machine"),
+    # LLM 설정·투입 (intake.py)
+    (r"1~300자의 URL이어야 한다", "must be a URL of 1 to 300 characters"),
+    (r"URL로 읽을 수 없다", "cannot be parsed as a URL"),
+    (r"http 또는 https 주소여야 한다", "must be an http or https address"),
+    (r"사용자 정보·쿼리·조각을 넣을 수 없다 \(키는 따로 적는다\)",
+     "user info, a query and a fragment are not allowed (the key is entered separately)"),
+    (r"이 기기 밖의 엔드포인트는 https만 받는다", "an endpoint outside this machine is accepted over https only"),
+    (r"공백 없는 ASCII 1~400자", "1 to 400 ASCII characters without whitespace"),
+    (r"응답이 크기 상한을 넘는다", "The reply exceeds the size limit"),
+    (r"LLM 엔드포인트가 HTTP (\d+)로 답했다", r"The LLM endpoint answered with HTTP \1"),
+    (r"LLM 엔드포인트에 연결하지 못했다 \((\w+)\)", r"Could not connect to the LLM endpoint (\1)"),
+    (r"응답이 chat/completions 형식이 아니다", "the reply is not in chat/completions form"),
+    (r"응답의 content가 문자열이 아니다", "the content of the reply is not a string"),
+    (r"문자열이어야 한다", "must be a string"),
+    (r"(\d+)~(\d+)자여야 한다", r"must be \1 to \2 characters"),
+    (r"([^:]+): 필드는 정확히 (.+) 이어야 한다",
+     lambda m: f"{_REPLY_PARTS.get(m[1], m[1])}: the fields must be exactly {m[2]}"),
+    (r"JSON 객체 하나로 읽을 수 없다 \(머리말·설명·중복 키 포함\)",
+     "cannot be parsed as a single JSON object (a preamble, commentary and duplicate keys are refused as well)"),
+    (r"판정 축이 아닌 key가 있다 \(허용: (.+)\)", r"there is a key that is not a verdict axis (allowed: \1)"),
+    (r"(\S+)가 두 번 나왔다", r"\1 appears twice"),
+    (r"0 ≤ lo ≤ hi ≤ 1 이어야 한다", "must satisfy 0 ≤ lo ≤ hi ≤ 1"),
+    (r"effect가 unknown이면 range는 null이어야 한다", "range must be null when effect is unknown"),
+    (r"판정 축 (.+)마다 정확히 한 항목이 있어야 한다", r"there must be exactly one entry for each verdict axis (\1)"),
+    (r"paste 또는 github", "paste or github"),
+    (r"add\(더하기\) 또는 remove\(빼기\)", "add (addition) or remove (removal)"),
+    (r"https://github\.com/\{owner\}/\{repo\} 꼴의 공개 레포 주소만 받는다",
+     "only a public repository address of the form https://github.com/{owner}/{repo} is accepted"),
+    (r"제목을 적어야 한다", "a title is required"),
+    (r"후보 자료는 (\d+)~(\d+)자여야 한다", r"the candidate material must be \1 to \2 characters"),
+    (r"GitHub 밖의 주소는 읽지 않는다", "Addresses outside GitHub are not read"),
+    (r"레포를 읽을 수 없다 \(없거나 비공개\)\. 자료를 붙여넣기로 넣을 수 있다",
+     "Cannot read the repository (missing or private). You can paste the material instead"),
+    (r"GitHub가 요청을 거절했다 \(요청 한도\)\. 자료를 붙여넣기로 넣을 수 있다",
+     "GitHub refused the request (rate limit). You can paste the material instead"),
+    (r"GitHub가 HTTP (\d+)로 답했다\. 자료를 붙여넣기로 넣을 수 있다",
+     r"GitHub answered with HTTP \1. You can paste the material instead"),
+    (r"GitHub에 연결하지 못했다 \((\w+)\)\. 자료를 붙여넣기로 넣을 수 있다",
+     r"Could not connect to GitHub (\1). You can paste the material instead"),
+    (r"GitHub 응답을 읽을 수 없다", "Cannot read the reply from GitHub"),
+    (r"LLM 연결이 설정되지 않았다 \(주소와 모델\)", "No LLM connection is configured (address and model)"),
+    (r"이 기기 밖의 엔드포인트다\. 설정에서 원격 전송을 확인해야 보낸다",
+     "The endpoint is outside this machine. Nothing is sent until the remote transfer is confirmed in the settings"),
+    (r"기준선의 측정값이 있어야 후보를 추정할 수 있다",
+     "A candidate can be estimated only when the baseline has a measurement"),
+    (r"다른 투입이 진행 중이다\. 끝난 뒤 다시 시도한다", "Another intake is in progress. Try again when it finishes"),
+    (r"그런 job이 없다", "No such job"),
+    (r"투입 처리 중 오류 \((\w+)\)", r"Error while processing the intake (\1)"),
+    (r"기준선의 측정값이 없다", "The baseline has no measurement"),
+    (r"LLM 응답이 두 번 모두 검증에 실패했다: (.+)",
+     lambda m: "The LLM reply failed validation both times: " + en(m[1])),
+    (r"본문은 객체여야 한다", "The body must be an object"),
+    (r"추정을 만든 모델 이름을 적어야 한다", "state the name of the model that produced the estimate"),
+    (r"구성 id를 만들지 못했다", "Could not make a configuration id"),
+)]
+FIELD_RE = re.compile(r"([A-Za-z0-9_.\[\]()-]*): (.+)", re.S)
+
+
 def en(text: str) -> str:
-    """표시 문장의 영어판. 짝이 없으면 받은 문장을 그대로 돌려준다."""
+    """표시 문장의 영어판. 짝이 없으면 받은 문장을 그대로 돌려준다.
+
+    "필드: 사유" 꼴은 필드 이름을 그대로 두고 사유만 옮긴다 (`values.no_miss.ci: lo가 hi보다 크다`).
+    """
     for rx, rep in EN_SENTENCES:
         if rx.fullmatch(text):
             return rx.sub(rep, text)
-    return text
+    m = FIELD_RE.fullmatch(text)
+    return f"{m[1]}: {en(m[2])}" if m else text
 
 
 # ── 정규 JSON, 해시, 엄격 파싱 ───────────────────────────────────────────────
