@@ -53,7 +53,7 @@ lab/
 | 메서드 | `GET`과 `POST`만. 삭제·수정 경로가 없다 | `PUT`·`DELETE`·`PATCH`·`OPTIONS`·`HEAD`는 405 `method_not_allowed` |
 | 쓰기 본문 | `Content-Type: application/json`, 1바이트~256KB. 중복 키·`NaN`·`Infinity`·깊이 32 초과는 거부 | 415 `unsupported_media_type`, 413 `too_large`, 400 `invalid_json` |
 | 응답 헤더 | `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Content-Security-Policy`(§6 S3) | — |
-| 오류 형식 | `{"error": {"code", "message", "field"?}}`. `code`는 snake_case, `message`는 한국어 | — |
+| 오류 형식 | `{"error": {"code", "message", "field"?}}`. `code`는 snake_case, `message`는 한국어. 영어 화면은 `code`에서 영어 문장을 만든다(§4.6) | — |
 | 그 밖 | 없는 경로는 404 `not_found`, 없는 Dataset은 404 `dataset_not_found`, 처리 중 예외는 500 `internal`(스택·경로를 싣지 않는다). 리다이렉트는 없다 | — |
 
 쓰기는 Dataset별 잠금 하나 안에서 "원장 재생 → 검증 → 판정 계산 → 원장 덧붙이기"를 한다. 그래서 동시 제출이
@@ -68,10 +68,10 @@ lab/
 | GET | `api/datasets` | 1 | — | 200 `[{"id","title","synthetic","n_configs","baseline_id","n_axes","chain_ok","error"?}]`. v1 원장인 Dataset은 `error: "ledger_version"`이 붙고 나머지 Dataset은 정상으로 나온다 | — | 필드 교체 |
 | POST | `api/datasets` | 1 | Dataset 정의([02 §2.1](02_DATA_MODEL.md)) | 201 `{"id"}` | 400 `invalid_dataset`·`invalid_axes`·`invalid_reference_fields`·`invalid_cohort`, 404 `derived_from_not_found`, 409 `dataset_exists` | 규칙 변경 |
 | GET | `api/datasets/{ds}` | 1 | — | 200 파생 뷰([02 §5](02_DATA_MODEL.md)) | 404 `dataset_not_found`, 500 `ledger_corrupt`·`ledger_version` | 응답 변경 |
-| POST | `api/datasets/{ds}/measurements` | 1 | `pfl.measurement/2`. `?dry_run=1` 선택 | 201 `{"config_id","verdict","warnings","diet","front","input_sha256","dry_run","seq"}`. dry-run은 200이고 `seq`가 없다(원장에 쓰지 않는다) | 400 `contract_violation`·`count_mismatch`(`target.reach`가 등록된 겨냥셋의 인증 문항 수와 다름, [02 §2.9](02_DATA_MODEL.md)), 409 `baseline_required`·`already_measured`·`config_void`·`dataset_full`(Dataset의 구성이 이미 500개인데 새 구성 id를 냈다. 이미 있는 구성의 제출은 해당 없음) | 계약·응답 변경 |
+| POST | `api/datasets/{ds}/measurements` | 1 | `pfl.measurement/2`. `?dry_run=1` 선택 | 201 `{"config_id","verdict","warnings","warnings_en","diet","front","input_sha256","dry_run","seq"}`(`warnings_en`은 `warnings`의 영어판, 표시용). dry-run은 200이고 `seq`가 없다(원장에 쓰지 않는다) | 400 `contract_violation`·`count_mismatch`(`target.reach`가 등록된 겨냥셋의 인증 문항 수와 다름, [02 §2.9](02_DATA_MODEL.md)), 409 `baseline_required`·`already_measured`·`config_void`·`dataset_full`(Dataset의 구성이 이미 500개인데 새 구성 id를 냈다. 이미 있는 구성의 제출은 해당 없음) | 계약·응답 변경 |
 | POST | `api/datasets/{ds}/references` | 1R | `pfl.reference/1`. `?dry_run=1` 선택 | 201 `{"config_id","keys","input_sha256","dry_run","seq"}`. dry-run은 200이고 `seq`가 없다 | 400 `contract_violation`, 404 `config_not_found`, 409 `config_void`·`not_applicable`(예측 구성) | **신규** |
 | POST | `api/datasets/{ds}/decisions` | 1 | Decision([02 §2.11](02_DATA_MODEL.md)) | 201 `{"seq"}` | 400 `invalid_decision`·`reason_required`, 404 `config_not_found`, 409 `not_applicable` | `set_baseline` |
-| GET | `api/datasets/{ds}/ledger` | 1 | `?after=0&limit=200`(`limit`은 1~500으로 맞춘다) | 200 `{"events":[LedgerEvent…],"head":{"seq","event_sha256","chain_ok","broken_seq","detail"}}`. `seq > after`인 이벤트를 `limit`개까지. 사슬이 끊긴 원장도 끊긴 곳 앞까지 보여준다 | 400 `invalid_query`(정수가 아님), 404 `dataset_not_found` | |
+| GET | `api/datasets/{ds}/ledger` | 1 | `?after=0&limit=200`(`limit`은 1~500으로 맞춘다) | 200 `{"events":[LedgerEvent…],"head":{"seq","event_sha256","chain_ok","broken_seq","detail","detail_en"}}`(`detail_en`은 `detail`의 영어판, 표시용). `seq > after`인 이벤트를 `limit`개까지. 사슬이 끊긴 원장도 끊긴 곳 앞까지 보여준다 | 400 `invalid_query`(정수가 아님), 404 `dataset_not_found` | |
 | GET | `api/datasets/{ds}/ledger.jsonl` | 1 | — | 200 원장 원문(`application/x-ndjson`, `Content-Disposition: attachment`) | 404 `dataset_not_found` | |
 | GET | `api/settings` | 2 | — | 200 `{"configured","base_url","model","host","key_set","key_masked","remote","remote_confirmed","sources","env","examples"}`. 키 원문은 없다 | — | |
 | POST | `api/settings` | 2 | `{"base_url"?,"model"?,"api_key"?,"confirm_remote"?}`. 낸 필드만 바꾼다. `api_key`가 `""`·`null`이면 저장된 키를 지운다 | 200 GET과 같은 꼴 | 400 `invalid_url`·`invalid_settings`, 403 `local_only`(프록시 헤더 `X-Forwarded-For`·`X-Forwarded-Host`·`Forwarded`·`Via` 중 하나라도 있는 요청) | `base_url`이 이 기기 밖의 다른 주소로 바뀌고 본문에 `api_key`가 없으면 저장된 키를 지운다(`key_set=false`) |
@@ -440,7 +440,8 @@ v1 원장은 "옛(v1) 원장입니다"와 서버의 안내 문장. 서버에 닿
   운영이 바깥이면 덜어낼 근거입니다. 성능이 안쪽이면 유지입니다. 결정은 사람이 기록합니다. lab은 운영비를
   판정 축으로 쓰지 않습니다."
 - **대체 표**(카드 아래, 스크린리더·폰의 기본 경로): 축(단위) / 기준선 [CI] / 후보 [CI] / Δ · 기호 /
-  수집 시점 · 출처 · 건수. 미측정 행은 "미측정"과 사유.
+  수집 시점 · 출처 · 건수. 미측정 행은 "미측정"과 사유. 패널이 좁아(310~360px) 한 행을 두 줄로 놓는다:
+  윗줄 = 축 · 기준선 · 후보, 아랫줄 = Δ · 기호와 수집 시점 · 출처. 표는 패널 밖으로 넘치지 않는다.
 - 기준선 자신을 선택하면 다각형 없이 기준원과 값 표만 보인다.
 - 합성 Dataset이면 카드 머리에 "가상 값" 배지.
 
@@ -514,6 +515,13 @@ v1 원장은 "옛(v1) 원장입니다"와 서버의 안내 문장. 서버에 닿
 ≥ 3:1(그래픽 요소). `--ink-3`은 `--raised` 위 본문에 쓰지 않는다.
 글꼴은 설치된 것만 쓴다(웹폰트 없음), 숫자는 `tabular-nums`, 테마는 `<html data-theme>` + `localStorage`.
 
+**화면 언어.** 한국어가 기본이고 머리 띠의 `EN`/`한` 버튼으로 영어 화면과 오간다. 고른 값은 `localStorage`
+(`pfl-lang`)에 남고 주소의 `?lang=en|ko`가 그보다 우선한다. 화면 문자열은 한국어가 정본이고 `app.js` 끝의 영어
+사전 하나를 거친다(`tests/test_i18n.py`가 빠진 키를 잡는다). 서버 문장은 코드(판정 enum·`relation`·오류 `code`)가
+함께 가면 화면이 코드에서 영어 문장을 만들고, 문장만 가는 세 곳(`notices`·`warnings`·사슬 `detail`)은 응답에
+`*_en` 필드를 덧붙인다. 판정 로직, 원장 형식, 해시 대상 페이로드는 언어와 무관하다. 원장에 저장된 문장과 사용자가
+입력한 이름·설명은 번역하지 않고, 시드(`demo`·`e4`)의 이름·설명만 영어 화면에서 표시용으로 옮긴다.
+
 ### 4.7 반응형 — 360px 폰 포함
 
 | 폭 | 배치 |
@@ -552,7 +560,7 @@ v1 원장은 "옛(v1) 원장입니다"와 서버의 안내 문장. 서버에 닿
 | A9 | 글자 200% 확대에서 내용이 잘리지 않는다 |
 | A10 | `prefers-reduced-motion`을 따른다. 깜박임 없음 |
 | A11 | 모든 입력에 보이는 레이블 |
-| A12 | `lang="ko"`. 기호(▲ ▼ ~ = · ⊕)에는 글로 된 설명이 같이 있다. 스크린리더용 이름: "이김", "짐", "겹침", "맞닿음", "비교 보류" |
+| A12 | `lang="ko"`(영어 화면에서는 `en`으로 바꾼다). 기호(▲ ▼ ~ = · ⊕)에는 글로 된 설명이 같이 있다. 스크린리더용 이름: "이김", "짐", "겹침", "맞닿음", "비교 보류" |
 | A13 (v2) | 미측정 축은 색이 아니라 점선 무늬와 "미측정" 글자로 구분된다. 레이더 SVG의 `aria-label`에 "측정된 축 n개, 미측정 m개" |
 | A14 (v2) | "가상 값" 배지는 글자다(색 띠만이 아니다). 합성 Dataset의 모든 화면에서 스크린리더가 읽는다 |
 

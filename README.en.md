@@ -106,9 +106,9 @@ measuring; the lab takes a JSON contract, judges it, and only appends to a hash-
 standard library alone (no pip install, build step or CDN) and opens on this machine only. Cost is not a verdict
 axis and appears only for reference on the eight-spoke radar card. The full guide is [`lab/README.en.md`](lab/README.en.md).
 
-![Quadrant map screen of Pareto Frontier Lab (synthetic demo)](lab/docs/screen-map-demo.png)
+![Quadrant map screen of Pareto Frontier Lab (synthetic demo)](lab/docs/screen-map-demo.en.png)
 
-<sub>A real screen of the synthetic demo (made-up values); the UI is in Korean. Upper right is adopt, lower left is reject, and a candidate touching the hatched band is unresolved.</sub>
+<sub>A real screen of the synthetic demo (made-up values), English UI (the app switches between Korean and English). Upper right is adopt, lower left is reject, and a candidate touching the hatched band is unresolved.</sub>
 
 ### When it's useful
 

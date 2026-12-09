@@ -124,6 +124,7 @@ input[type="checkbox"] { min-height: 0; width: 1.1rem; height: 1.1rem; vertical-
 /* 진짜 비활성: 흐리고 점선, 금지 커서. 이유는 title 에 있다 */
 .btn.off, .btn.primary.off { opacity: .55; cursor: not-allowed; background: transparent; border-style: dashed; border-color: var(--ink-3); color: var(--ink-2); font-weight: 500; }
 .icon-btn { padding: 0; }
+.lang-btn { font-size: .8125rem; font-weight: 700; }   /* 한/영 전환: 바꿀 쪽 언어의 이름(EN·한) */
 .ico-sun { display: none; }
 [data-theme="light"] .ico-sun { display: block; }
 [data-theme="light"] .ico-moon { display: none; }
@@ -314,7 +315,7 @@ tr.diff td, tr.diff th { color: var(--v-reject); font-weight: 600; }
 .rowbtn { display: inline-flex; align-items: center; min-height: var(--tap); min-width: var(--tap); padding: 0 .5rem; background: none; border: 1px solid var(--line); border-radius: var(--r-md); font: inherit; font-weight: 700; cursor: pointer; white-space: nowrap; transition: border-color .15s ease, background-color .15s ease; }
 .rowbtn:hover { border-color: currentColor; background: var(--surface); }
 /* id·판정 칸은 낱말 중간에서 끊기지 않는다 */
-.configs th[scope="row"], .configs td[data-label="판정"] { white-space: nowrap; }
+.configs th[scope="row"], .configs .col-verdict { white-space: nowrap; }
 
 /* 상세 패널: 데스크톱에서는 안쪽 스크롤 없이 페이지와 함께 흐른다(카드가 잘리지 않게) */
 .detail { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); margin-bottom: .75rem; box-shadow: var(--shadow); }
@@ -380,9 +381,24 @@ tr.diff td, tr.diff th { color: var(--v-reject); font-weight: 600; }
 .radar-label [class^="sym-"] { fill: currentColor; font-size: 15px; font-weight: 700; }
 .radar-half { fill: var(--ink-2); font-size: 13px; }
 .radar-table tr.missing th, .radar-table tr.missing td { color: var(--v-notm); }
-/* 행 머리(축 이름)는 글자 단위로 끊기지 않는다. 넘치면 .table-wrap 안에서 가로로 넘긴다 */
+/* 레이더 표는 늘 좁은 상세 패널(310~360px) 안에 놓인다. 5열을 한 줄에 두면 표가 패널 밖으로 넘치고,
+   .mini td 의 overflow-wrap: anywhere 때문에 끝 열이 한 글자 폭으로 눌려 행이 세로로 늘어난다.
+   그래서 한 행을 두 줄로 놓는다: 윗줄 = 축 · 기준선 · 후보, 아랫줄 = Δ·기호(축 아래) · 수집 시점·출처(값 아래).
+   열 폭은 표 전체가 함께 쓴다(subgrid). 머리 행도 같은 두 줄이다 */
+.radar-table { display: grid; grid-template-columns: max-content minmax(0, 1fr) minmax(0, 1fr); }
+.radar-table thead, .radar-table tbody, .radar-table tr { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
+.radar-table tr { padding: .2rem 0; border-bottom: 1px solid var(--line); }
+.radar-table thead tr { border-bottom: 0; border-radius: var(--r-sm); background: var(--head); }
+.radar-table th, .radar-table td { min-width: 0; padding: .05rem .4rem; border-bottom: 0; }
+.radar-table thead th { border-radius: 0; background: none; white-space: normal; }
+.radar-table td.num { white-space: normal; }
+.radar-table tr > :nth-child(4) { grid-column: 1; }
+.radar-table tr > :nth-child(5) { grid-column: 2 / -1; text-align: right; }
+.radar-table thead th:nth-child(n+4) { font-weight: 400; }
+.radar-table .dim { font-size: .75rem; }
+/* 행 머리(축 이름)는 글자 단위로 끊기지 않는다. 첫 열은 가장 긴 축 이름의 폭이다 */
 .radar-table th[scope="row"] { white-space: nowrap; }
-.radar-table th[scope="row"] small { display: block; }
+.radar-table th[scope="row"] small { display: block; width: 0; min-width: 100%; white-space: normal; }
 .lane-sym b { display: inline-block; min-width: 1.2rem; font-size: 1.1rem; }
 .sym-unres { color: var(--v-unres); }
 .sym-win { color: var(--v-adopt); }
@@ -480,7 +496,7 @@ details[open] > summary::before { transform: rotate(45deg); }
   /* 접힌 시트(72px)와 홈 표시줄이 마지막 카드를 덮지 않게 아래를 비운다 */
   #app { padding: .5rem .5rem calc(72px + 2rem + env(safe-area-inset-bottom, 0px)); }
   html { scroll-padding-bottom: calc(72px + 1rem + env(safe-area-inset-bottom, 0px)); }
-  .top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .3rem .5rem; padding: .3rem .5rem; }
+  .top { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: .3rem .5rem; padding: .3rem .5rem; }
   .top-tools { grid-column: 1 / -1; grid-row: 2; }
   .ds-pick { flex: 1; }
   .ds-pick select { width: 100%; }
@@ -507,7 +523,7 @@ details[open] > summary::before { transform: rotate(45deg); }
   .configs, .configs tbody { display: block; width: 100%; }
   /* 카드 한 장 = 머리(모양 + id) 한 줄 + 2열 키값 그리드. 큰 아이콘 타일을 두지 않는다 */
   .configs tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .1rem .75rem; border: 1px solid var(--line); border-radius: var(--r-md); margin-bottom: .5rem; padding: .3rem .6rem .45rem; }
-  .configs th, .configs td[data-label="제목"], .configs td[data-label="참고"], .configs td[data-label="이유"] { grid-column: 1 / -1; }
+  .configs th, .configs .col-title, .configs .col-ref, .configs td.why { grid-column: 1 / -1; }
   .configs td.why:empty { display: none; }
   .axis-row.vals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ref-more { grid-template-columns: minmax(0, 1fr); padding-left: 0; }

@@ -565,7 +565,7 @@ pool = `status == "measured"`이고, 제출 당시 판정이 쌍별 4종 또는 
   "shelf": [],
   "shelf_groups": {"not_measured": [], "incomparable": [], "unknown": [], "void": []},
   "predicted": [], "stairs": {"recall|specificity": ["c000", "c302"]},
-  "notices": [],
+  "notices": [], "notices_en": [],
   "summary": {"n_configs": 3, "n_front": 3, "n_suggest": 0, "n_unresolved": 2, "n_predicted": 0,
               "by_verdict": {"REJECT": 0, "ADOPT": 0, "UNRESOLVED": 2, "KEEP_ON_FRONT": 0}},
   "configs": [
@@ -601,6 +601,7 @@ E4의 `radar.spokes`는 8개 모두 `state: "undeclared"`다.
 | `predicted` | 예측 구성 id(정렬). 선반 `unknown`에 있는 것도 포함한다 |
 | `stairs` | 판정 축 쌍마다(`"X키\|Y키"`) 보조 계단 레이어에 이을 구성 id 목록. 전선 구성원 중 그 두 축의 점추정에서도 지배당하지 않는 것을 X 오름차순으로(`judge.projection_stair`). 그리기용이고 판정이 아니다 |
 | `notices` | 화면 위 알림 문장. "기준선 {id}를 {지배자}가 지배합니다" / "기준선이 지정되지 않았습니다 — 기준선을 지정하세요" / "기준선 {id}의 판정 축 값이 없습니다 — 현재 시스템을 먼저 재야 합니다" 중 해당하는 것 |
+| `notices_en` | `notices`와 같은 순서의 영어판. 영어 화면이 쓴다. 표시용이고 원장에 들어가지 않는다 ([04 §4.6](04_PROJECT_SPEC.md)) |
 | `summary` | 화면의 Dataset 요약이 쓰는 건수다. `n_configs` 전체 구성 수(예측·선반 포함), `n_front` 전선 구성 수, `n_suggest` 지배당한 구성 수(= `dominated`의 키 수, 비활성 제안 대상), `n_unresolved` `live.verdict`가 `UNRESOLVED`인 구성 수, `n_predicted` 예측 구성 수, `by_verdict` `live.verdict`가 쌍별 4종(`REJECT`·`ADOPT`·`UNRESOLVED`·`KEEP_ON_FRONT`)인 구성의 종류별 수. `by_verdict`는 pool 안의 구성만 세므로 기준선·선반·예측·비활성 구성은 들어가지 않는다 |
 | `configs` | 구성 목록(§2.5의 필드 + 파생 필드). 원장에 처음 나온 순서다. `radar`·`bubble`은 측정된 구성에만 값이 있고 예측 구성은 `radar: null`에 `bubble` 키가 없으며 대신 `provisional`이 있다. pool 밖 구성은 `live: null`이다 |
 | `target_sets` | 등록된 겨냥셋 요약(§2.9), 등록 순 |

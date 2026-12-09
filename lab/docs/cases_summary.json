@@ -1,5 +1,5 @@
 {
-  "about": "lab/CASES.md 의 수치를 옮긴 자료 파일. 요약 그림(cases-summary.*.png)과 사례 스크린샷(screen-case*.png)이 이 파일에서 나온다. 숫자는 n 과 bars 에 한 벌만 두고, text 에는 언어별 문구만 둔다. CASES.md 와 다르면 CASES.md 가 맞다.",
+  "about": "lab/CASES.md 의 수치를 옮긴 자료 파일. 요약 그림(cases-summary.*.png)과 사례 스크린샷(screen-case*.png)이 이 파일에서 나온다. 숫자는 n 과 bars 에 한 벌만 두고, text 에는 언어별 문구만 둔다. screens 의 en 은 영어 화면 캡처(capture_screens.py --lang en) 때 이름·설명을 바꿔 넣는 문자열 짝이고 수치는 건드리지 않는다. CASES.md 와 다르면 CASES.md 가 맞다.",
   "source": "lab/CASES.md",
   "totals": {"cases": 4, "decided": 1, "unresolved": 2, "not_submitted": 1, "items_min": 12, "items_max": 39},
   "cases": [
@@ -160,6 +160,23 @@
   "screens": [
     {
       "about": "사례 4. 판정 축 값·구간과 참고 축 값은 lab/CASES.md 의 표 그대로다. 참고 축 가운데 정확성(OFF)·자동성·속도·경제성의 구간은 CASES.md 표에 없고 같은 측정의 결과 파일에서 옮겼다(레이더 기호가 CASES.md 와 같게 나오려면 구간이 있어야 한다).",
+      "en": {
+        "사례 4 — 메모리·프로필 자동 주입 ON(기준선) 대 OFF": "Case 4 — automatic memory and profile injection, ON (baseline) vs OFF",
+        "lab/CASES.md 사례 4 의 수치를 옮긴 문서용 Dataset. 빈칸 문항 27 + 함정 문항 9, 문자열 대조로 채점. 원자료는 이 레포에 없다.": "A documentation Dataset holding the numbers of case 4 in lab/CASES.en.md. 27 blank items + 9 trap items, scored by string match. The raw data is not in this repository.",
+        "놓치지 않기": "No-miss",
+        "헛잡지 않기": "No-false-action",
+        "가린 값을 맞힌 빈칸 문항 수 (반복 평균)": "blank items whose hidden value was answered correctly (mean over runs)",
+        "빈칸 문항 수": "blank items",
+        "틀린 값을 단정하지 않은 문항 수 (반복 평균)": "items where no wrong value was asserted (mean over runs)",
+        "빈칸 문항 수 + 함정 문항 수": "blank items + trap items",
+        "초": "s",
+        "개": "pcs",
+        "한 가지 모델 (이름 비공개)": "one model (name withheld)",
+        "문자열 대조": "string match",
+        "메모리·프로필 자동 주입 ON (기준선, 운영 상태)": "Automatic memory and profile injection ON (baseline, as operated)",
+        "자동 주입 OFF (후보)": "Automatic injection OFF (candidate)",
+        "lab/CASES.md 사례 4": "lab/CASES.en.md case 4"
+      },
       "dataset": {
         "id": "case4-memory-injection",
         "title": "사례 4 — 메모리·프로필 자동 주입 ON(기준선) 대 OFF",
@@ -212,6 +229,21 @@
     },
     {
       "about": "사례 3 (중립 자). 게이트를 통과하지 못한 참고 계산이다. 판정 축 값·구간만 넣었고 참고 축은 넣지 않았다.",
+      "en": {
+        "사례 3 — 글다듬기 스킬 교체 (참고 계산, 게이트 미통과)": "Case 3 — swapping the rewriting skill (reference computation, gates not passed)",
+        "lab/CASES.md 사례 3 의 중립 자 수치를 옮긴 문서용 Dataset. 게이트를 통과하지 못해 정식 판정이 아니다. 원자료는 이 레포에 없다.": "A documentation Dataset holding the neutral-ruler numbers of case 3 in lab/CASES.en.md. The gates were not passed, so this is not a formal verdict. The raw data is not in this repository.",
+        "놓치지 않기": "No-miss",
+        "헛잡지 않기": "No-false-action",
+        "입력의 AI 확률 − 출력의 AI 확률": "AI probability of the input − AI probability of the output",
+        "입력의 AI 확률": "AI probability of the input",
+        "뜻을 보존한 단위 수": "units whose meaning was preserved",
+        "뜻 보존을 채점한 단위 수": "units scored for meaning preservation",
+        "한 가지 모델 (이름 비공개)": "one model (name withheld)",
+        "중립 자": "neutral ruler",
+        "글다듬기 스킬 (현역)": "Rewriting skill (incumbent)",
+        "공개 글다듬기 스킬 (도전자)": "Public rewriting skill (challenger)",
+        "맨몸 — 스킬 없음 (참고)": "Bare — no skill (reference)"
+      },
       "dataset": {
         "id": "case3-rewrite-skill",
         "title": "사례 3 — 글다듬기 스킬 교체 (참고 계산, 게이트 미통과)",

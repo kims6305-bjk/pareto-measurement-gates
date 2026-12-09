@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """문서용 스크린샷을 다시 찍는다. 표준 라이브러리만 쓴다.
 
-    python3 lab/docs/capture_screens.py --data DIR [--port 5290] [--out lab/docs]
+    python3 lab/docs/capture_screens.py --data DIR [--port 5290] [--out lab/docs] [--lang ko|en]
                                         [--browser PATH] [--text-dir DIR] [--only 이름,이름]
 
 - DIR 은 비어 있는 임시 폴더여야 한다(lab/data 를 쓰지 않는다). 이 스크립트가 그 안에 시드(e4, demo),
@@ -9,6 +9,8 @@
 - lab 서버는 이 프로세스 안의 스레드로 띄우고 끝나면 닫는다. 브라우저는 설치된 Chrome/Chromium 을
   headless 로 띄워 DevTools 프로토콜로 조종한다(주소창 없이 페이지 영역만 찍는다).
 - --text-dir 을 주면 그림마다 화면에 보이는 글자(DOM innerText)를 .txt 로 남긴다.
+- --lang en 이면 같은 화면들을 영어 UI(주소의 ?lang=en)로 찍어 `이름.en.png` 로 남긴다. 사례 Dataset 의 이름·설명은
+  cases_summary.json 의 `screens[].en` 문자열 짝으로 바꿔 넣는다(수치는 그대로). 한국어와 영어는 DIR 을 따로 준다.
 """
 from __future__ import annotations
 
@@ -41,7 +43,8 @@ BROWSERS = (
 )
 
 # (파일 이름, 폭, 높이, 배율, 해시 경로, 찍을 요소 선택자 또는 None=보이는 화면, 찍기 전 실행할 JS)
-# 레이더 확대 그림: 8각 그림과 범례만 보이게 카드 아래 축별 표(좁은 패널에서 행이 늘어남)는 감춘다. 앱 코드는 그대로.
+# 레이더 확대 그림: 8각 그림과 범례만 보이게 카드 아래 축별 표는 감춘다(표까지 넣으면 그림이 세로로 두 배가 넘는다).
+# 표는 상세 패널 그림(screen-detail-demo, screen-case4-detail)에 보인다. 앱 코드는 그대로.
 HIDE_RADAR_TABLE = "document.querySelector('section.radar-card .table-wrap').style.display = 'none'"
 
 SHOTS = (
@@ -179,13 +182,24 @@ def post(base: str, path: str, body: dict) -> str:
         raise SystemExit(f"POST {path} -> {e.code} {detail[:300]}")
 
 
-def fill(base: str, data_dir: Path) -> None:
+def swap(node, pairs: dict):
+    """문자열 값이 pairs 의 키와 같으면 바꾼다 (영어 캡처용 이름·설명). 수와 키는 건드리지 않는다."""
+    if isinstance(node, dict):
+        return {k: swap(v, pairs) for k, v in node.items()}
+    if isinstance(node, list):
+        return [swap(v, pairs) for v in node]
+    return pairs.get(node, node) if isinstance(node, str) else node
+
+
+def fill(base: str, data_dir: Path, lang: str = "ko") -> None:
     server.main(["--data", str(data_dir), "seed"], out=lambda s: None)
     ex = LAB / "examples"
     print("demo 겨냥셋:", post(base, "api/datasets/demo/targetsets", json.loads((ex / "targetset.sample.json").read_text("utf-8"))))
     print("demo 겨냥형 후보:", post(base, "api/datasets/demo/measurements", json.loads((ex / "measurement.targeted.json").read_text("utf-8"))))
     screens = json.loads((DOCS / "cases_summary.json").read_text("utf-8"))["screens"]
     for ds in screens:
+        if lang == "en":
+            ds = swap({k: ds[k] for k in ("dataset", "measurements")}, ds["en"])
         print(ds["dataset"]["id"], "Dataset:", post(base, "api/datasets", ds["dataset"]))
         for m in ds["measurements"]:
             body = dict(m, contract="pfl.measurement/2", cohort=ds["dataset"]["cohort"])
@@ -198,8 +212,10 @@ WAIT = """new Promise((ok) => { const t0 = Date.now(); (function poll() {
   else setTimeout(poll, 100); })(); })"""
 
 
-def shoot(cdp: CDP, base: str, shot, out: Path, text_dir) -> None:
+def shoot(cdp: CDP, base: str, shot, out: Path, text_dir, lang: str = "ko") -> None:
     name, w, h, scale, route, selector, before = shot
+    if lang != "ko":
+        name, route = f"{name}.{lang}", f"?lang={lang}{route}"
     cdp.call("Emulation.setDeviceMetricsOverride", width=w, height=h, deviceScaleFactor=scale, mobile=w < 600)
     cdp.call("Page.navigate", url="about:blank")
     cdp.call("Page.navigate", url=base + route)
@@ -234,6 +250,7 @@ def main() -> int:
     ap.add_argument("--browser")
     ap.add_argument("--text-dir")
     ap.add_argument("--only", help="쉼표로 나눈 그림 이름")
+    ap.add_argument("--lang", choices=("ko", "en"), default="ko", help="화면 언어. en 이면 이름.en.png 로 남긴다")
     a = ap.parse_args()
     data_dir = Path(a.data).resolve()
     if data_dir == (LAB / "data").resolve():
@@ -253,11 +270,11 @@ def main() -> int:
     profile = tempfile.mkdtemp(prefix="pfl-shot-")
     proc = None
     try:
-        fill(base, data_dir)
+        fill(base, data_dir, a.lang)
         proc, cdp = launch(find_browser(a.browser), profile)
         cdp.call("Page.enable")
         for shot in shots:
-            shoot(cdp, base, shot, out, text_dir)
+            shoot(cdp, base, shot, out, text_dir, a.lang)
     finally:
         if proc:
             proc.terminate()

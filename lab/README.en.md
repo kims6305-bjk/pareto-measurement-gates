@@ -10,8 +10,8 @@ A local web app that answers **"does adding or removing this candidate beat the 
 are plotted on a quadrant map whose origin is the current system (the baseline), and each gets a verdict (adopt /
 kept on front / reject / unresolved / incomparable / not measured). Clicking a candidate opens an eight-spoke radar
 card that shows where it wins and loses. The verdict rule is the same sound interval dominance as
-`gate/scripts/mh_front.py`. Planning documents are in [`PRD/`](PRD/README.md) (Korean). The UI is Korean only;
-UI strings quoted below are kept as shown on screen, with an English gloss.
+`gate/scripts/mh_front.py`. Planning documents are in [`PRD/`](PRD/README.md) (Korean). The UI comes in Korean
+and English; the screenshots and the UI strings quoted below are the English screen.
 
 Implemented: the quadrant map and verdicts, the eight-spoke radar card, a hash-chained ledger (Phase 1R), LLM and
 agent estimates (Phase 2), target-set certification support and the `/pareto/` tab behind a front server (Phase 3).
@@ -37,8 +37,8 @@ python3 lab/server.py seed                 # creates the E4 ledger and a synthet
 python3 lab/server.py serve --port 5190    # http://127.0.0.1:5190/  (127.0.0.1 only, Ctrl-C to stop)
 ```
 
-The first screen is `e4`. Every number in the synthetic demo (`demo`) is a **made-up value**, and a "가상 값"
-(made-up values) badge sits on the top strip of every screen and on the radar card. Only the two E4 axes are real
+The first screen is `e4`. Every number in the synthetic demo (`demo`) is a **made-up value**, and a "Made-up values"
+badge sits on the top strip of every screen and on the radar card. Only the two E4 axes are real
 measurements.
 
 With the server running, submit one candidate from another terminal (the values in the example file are made up).
@@ -65,7 +65,10 @@ map reads roughly like this (made-up values, origin = baseline S0).
 ```
 
 The screen uses the Yooseong CI tokens (ink navy, amber as the single accent, warm paper for the light theme). Dark
-is the default; the button in the header strip switches it. Fonts fall back from an installed Pretendard to the
+is the default; the button in the header strip switches it. The `EN` / `한` button next to it switches the
+screen language between Korean (the default) and English; the choice is kept in the browser, and `?lang=en` in the
+address forces it. Text you entered (Dataset and configuration names) and sentences already stored in the ledger are
+not translated. Fonts fall back from an installed Pretendard to the
 system Korean font (no web font is downloaded).
 
 | Command | What it does |
@@ -86,9 +89,9 @@ are not read and produce the same instruction.
 
 ### Quadrant map (the only place a verdict is made)
 
-![Quadrant map screen of the synthetic demo](docs/screen-map-demo.png)
+![Quadrant map screen of the synthetic demo](docs/screen-map-demo.en.png)
 
-<sub>The synthetic demo (`demo`, made-up values) with the targeted example candidate `mem-skill-v2` added. Dark theme, 1280 px wide. The UI is in Korean.</sub>
+<sub>The synthetic demo (`demo`, made-up values) with the targeted example candidate `mem-skill-v2` added. Dark theme, 1280 px wide.</sub>
 
 - **Origin = baseline** (the current system). The axes are differences from the baseline. X = no-miss (done ÷
   should have been done), Y = no-false-action (share of chances where the forbidden action was not taken). Higher is
@@ -109,31 +112,31 @@ are not read and produce the same instruction.
   the selected candidate. Labels show the id only (on a phone, only labels that collide are hidden).
 - The frame colour of the one-line summary above the map follows its content (an adopt candidate exists = green,
   only unresolved = amber, otherwise neutral).
-- For a removal candidate the main label is the Korean meaning (제거 권고 = removal advised, 유지 = keep, 조건부
-  검토 = conditional review) and the English name (`REMOVE`, `KEEP`, `TEST_THIN`) is a small tag beside it.
+- For a removal candidate the main label is the meaning in words (Removal advised, Keep the layer, Conditional
+  review) and the verdict word (`REMOVE`, `KEEP`, `TEST_THIN`) is a small tag beside it.
 - The legend has two rows. The first shows the verdict shapes that actually occur in that Dataset; the second shows
   small chips for the marks that actually occur on the map (question mark = no token value, horizontal dash =
   removal candidate, ring, dimmed, hatching = baseline 95% CI, cross = candidate 95% CI). The long explanation is
-  folded under "지도 읽는 법" (how to read the map).
-- A trailing "(가상)" (made-up) in a name is dropped on screen only. The top strip and the radar card badge carry
+  folded under "How to read the map".
+- A trailing "(가상)" (made-up) in a seed name is dropped on screen only. The top strip and the radar card badge carry
   the made-up-values notice.
-- Ring = configurations not dominated by each other (the front). The "전선 계단" (front staircase) toggle is off
+- Ring = configurations not dominated by each other (the front). The "Front staircase" toggle is off
   by default and is not a verdict.
 - Hollow dot and dashed box = a prediction. A verdict needs a submitted measurement.
 
-<img src="docs/screen-phone-demo.png" width="300" alt="Quadrant map screen at phone portrait width">
+<img src="docs/screen-phone-demo.en.png" width="300" alt="Quadrant map screen at phone portrait width">
 
 <sub>The same screen at phone portrait width (390 px). The detail panel moves into the sheet at the bottom.</sub>
 
 ### Eight-spoke radar card (display only)
 
-![Detail panel with candidate R1 selected: verdict banner and the eight-spoke radar card](docs/screen-detail-demo.png)
+![Detail panel with candidate R1 selected: verdict banner and the eight-spoke radar card](docs/screen-detail-demo.en.png)
 
-<sub>Removal candidate R1 of the synthetic demo (made-up values). The right panel shows the verdict banner, the half summary "성능 ~ · 운영 ▲" (performance ~ · operations ▲) and a symbol per axis.</sub>
+<sub>Removal candidate R1 of the synthetic demo (made-up values). The right panel shows the verdict banner, the half summary "Performance ~ · Operations ▲" and a symbol per axis.</sub>
 
-![Close-up of R1's eight-spoke radar card](docs/screen-radar-demo.png)
+![Close-up of R1's eight-spoke radar card](docs/screen-radar-demo.en.png)
 
-<sub>Close-up of the same card (2x). The upper half holds the 4 performance axes, the lower half the 4 operations axes, and the dotted circle is the baseline. Area and shape are not a verdict. The per-axis table under the card is hidden in this image. The UI is Korean only for now.</sub>
+<sub>Close-up of the same card (2x). The upper half holds the 4 performance axes, the lower half the 4 operations axes, and the dotted circle is the baseline. Area and shape are not a verdict. The per-axis table under the card is hidden in this image (it is visible in the panel screenshot above).</sub>
 
 - The dashed circle is the baseline (radius 1) and the candidate is on a scale relative to it. Outward is better
   on all eight axes.
@@ -142,26 +145,28 @@ are not read and produce the same instruction.
 - Symbol beside an axis: `▲` wins, `▼` loses, `~` intervals overlap, `=` touching, `·` comparison withheld because
   there is no CI.
 - **Area and shape are not a verdict.** The polygon is not filled. An axis without a value is a grey dashed
-  "미측정" (not measured) and the line breaks at that axis. No value is filled in.
-- The large text in the card title is `성능 요약 · 운영 요약` (performance summary · operations summary), and the
-  quadrant verdict is the small text below it (the callout above states the verdict large, once). Example: R1 of
-  the synthetic demo improves on operations axes but its performance intervals overlap, so it reads "성능 ~ · 운영 ▲" /
-  "사분면 판정: 미결 `UNRESOLVED`" (quadrant verdict: unresolved).
-- If all eight axes are unmeasured the card folds into one line ("레이더 8축 — 전부 미측정", radar 8 axes — all
-  unmeasured) and sits below the interval block.
+  "Not measured" and the line breaks at that axis. No value is filled in.
+- The large text in the card title is the performance summary and the operations summary, and the quadrant
+  verdict is the small text below it (the callout above states the verdict large, once). Example: R1 of the
+  synthetic demo improves on operations axes but its performance intervals overlap, so it reads
+  "Performance ~ · Operations ▲" / "Quadrant verdict: Unresolved `UNRESOLVED`".
+- If all eight axes are unmeasured the card folds into one line ("Radar, 8 axes — nothing measured") and sits below
+  the interval block.
 - The table under the card is the alternative representation of the picture (value, CI, collection time, source).
+  Each axis takes two lines so that it fits the narrow panel: axis, baseline and candidate on the first, Δ with
+  its symbol and the collection time and source on the second.
 
 ### Three-axis Datasets, input forms, the ledger
 
 - The verdict of a three-axis Dataset is over **all three axes** (adopt = ahead on all three, reject = behind on
   all three, trade-off = mixed). A projection shows only two axes, so a marker in the upper right of the picture is
   still a trade-off if it loses on the hidden axis. Such markers get an exclamation tag, and the tooltip and the
-  "이유" (reason) column of the configuration table say in one line which axis is responsible.
+  "Why trade-off or unresolved" column of the configuration table say in one line which axis is responsible.
 - The range hints in the input form (0 to 1, lower ≤ value ≤ upper) are only advance hints; the server validates.
 - The ledger screen is a table (#, time, kind, configuration, verdict, chain `previous → this line`, input hash).
   Click a hash to copy it.
 
-![Ledger screen: kind, configuration, verdict and hash chain on one line per event](docs/screen-ledger-demo.png)
+![Ledger screen: kind, configuration, verdict and hash chain on one line per event](docs/screen-ledger-demo.en.png)
 
 <sub>Ledger of the synthetic demo (15 events). Seeding, target-set certification and measurement submissions stay in the order they were appended.</sub>
 
@@ -170,7 +175,7 @@ are not read and produce the same instruction.
 The baseline is the current system with the layer on, and a removal candidate is the system with one layer turned
 off. Set `config.kind` to `"remove"` in the contract. The verdict computation is the same as for additions; only the
 on-screen names change to the vocabulary of `gate/harness_diet.py`. Even on `REMOVE` the app turns nothing off and
-deletes nothing. A person records approval of the removal as a "메모" (note) decision with a reason. The lab does not
+deletes nothing. A person records approval of the removal as a "Note" decision with a reason. The lab does not
 use operating cost as a verdict axis, so a candidate whose performance overlaps and only operations improve is
 `UNRESOLVED`, unlike in `harness_diet`.
 
@@ -179,7 +184,7 @@ use operating cost as a verdict axis, so a candidate whose performance overlaps 
 The user's runner does the measuring. The lab touches it through two contracts
 ([PRD/02_DATA_MODEL.md §4](PRD/02_DATA_MODEL.md)). Examples are in `examples/`.
 
-1. **Create a Dataset** ("새 Dataset", new Dataset, in the web UI). Write down two verdict axes (numerator and
+1. **Create a Dataset** ("New Dataset" in the web UI). Write down two verdict axes (numerator and
    denominator definitions are required), the reference fields to collect (a choice among the eight radar axes),
    the baseline id and the cohort. It cannot be changed afterwards.
 2. **Submit the baseline first.** A `pfl.measurement/2` whose `config.type` is `baseline`. Without a baseline a
@@ -204,8 +209,8 @@ bootstrap CI. It is one example of how to produce a CI, and the values in the sa
 It fails closed. A missing or different cohort is `INCOMPARABLE`; a missing axis value or CI, or a reach of 0, is
 `NOT_MEASURED`; overlapping CIs are `UNRESOLVED`. Malformed values (NaN, `lo > hi`, outside [0,1], an unknown axis,
 an undeclared reference field) are a 400 and leave nothing in the ledger. A configuration that has received a
-verdict cannot be submitted again in the same cohort (409). A person changes the baseline with a "기준선으로 지정"
-(set as baseline) decision, after which current verdicts are recomputed against the new baseline (the verdict at
+verdict cannot be submitted again in the same cohort (409). A person changes the baseline with a "Set as baseline"
+decision, after which current verdicts are recomputed against the new baseline (the verdict at
 submission time stays in the ledger as it was).
 
 ## Contract summary
@@ -236,14 +241,14 @@ items it targets. A net effect of 0 from a candidate that reached nothing is not
   with ON `[1,1]` and OFF `[0,0]` are certified. A single disagreement means no certification.
 - **The server recounts.** When per-item results (`items`) are submitted the server counts the certified items, and
   refuses with 400 `count_mismatch` if the stated `n_tried` or `n_certified` differ. Submitting only `items_sha256`
-  without the items is allowed, but the screen then shows it as "서버가 세지 못한 신고값" (a reported value the
-  server could not count).
+  without the items is allowed, but the screen then shows it as "a reported value the server could not
+  count".
 - **Reach cross-check.** If a measurement's `target.target_set_id` points to a registered target set, `reach` must
   equal the number of certified items (400 otherwise). With zero certified items reach is 0 as well and the verdict
   is not measured. If the id is not registered, reach stays self-reported and carries a warning.
 - **Who certifies.** `certifier` is `oracle` (a scorer independent of the candidate) or `candidate` (the candidate
-  itself). For the candidate itself `self_certified: true` is set and a "자기 인증" (self-certified) tag is shown.
-- **Not used for the verdict.** The target set and the "겨냥 효과" (target effect) panel (item classification, ON
+  itself). For the candidate itself `self_certified: true` is set and a "self-certified" tag is shown.
+- **Not used for the verdict.** The target set and the "Target effect" panel (item classification, ON
   and OFF pass counts in the measurement) are only shown in the detail panel. Verdict-axis values are always
   measured on the whole cohort, and the target set is not their denominator.
 
@@ -255,23 +260,23 @@ curl -s -X POST -H "Content-Type: application/json" \
 
 The example is a target set where 20 items were tried and 17 certified (made-up values), and it pairs with reach 17
 in `measurement.targeted.json`. Registration comes before the measurement submission. On screen, register through
-the "겨냥셋" (target set) button on the ledger screen or at `#/d/{id}/targets`, one item per line
-(`문항id ON1 ON2 OFF1 OFF2`, where `문항id` is the item id). A target set cannot be edited or deleted; after re-certifying, register it under a
+the "Target set" button on the ledger screen or at `#/d/{id}/targets`, one item per line
+(`item-id ON1 ON2 OFF1 OFF2`). A target set cannot be edited or deleted; after re-certifying, register it under a
 new id.
 
-![The target-effect box in the detail panel](docs/screen-target-effect.png)
+![The target-effect box in the detail panel](docs/screen-target-effect.en.png)
 
-<sub>The "겨냥 효과" (target effect) box shown in the detail panel after registering the example above (made-up values) and submitting the measurement. It is not used for the verdict.</sub>
+<sub>The "Target effect" box shown in the detail panel after registering the example above (made-up values) and submitting the measurement. It is not used for the verdict.</sub>
 
 ## Candidate intake (LLM estimate, Phase 2)
 
 An LLM estimates the **verdict-axis ranges** of a candidate that has not been measured yet. An estimate is placed on
-the map only as a hollow dot with a label starting with "추정" (estimate), and does not enter the front, the
+the map only as a hollow dot with a label starting with "Estimate", and does not enter the front, the
 verdicts, deactivation suggestions or the radar. When a measurement is submitted under the same configuration id,
-the verdict comes from the measurement alone and the prediction stays as a record ("예측 대비 실측", predicted
-versus measured).
+the verdict comes from the measurement alone and the prediction stays as a record ("Predicted versus
+measured").
 
-1. **LLM settings** ("LLM 설정" under the Dataset list, or `#/settings`). Enter the address and model of an
+1. **LLM settings** ("LLM settings" under the Dataset list, or `#/settings`). Enter the address and model of an
    OpenAI-compatible `chat/completions` endpoint, and an API key if needed. They are stored in
    `lab/data/settings.json` (mode 0600, not committed), and the environment variables `PFL_LLM_BASE_URL`,
    `PFL_LLM_MODEL` and `PFL_LLM_API_KEY` take precedence when set. The key is never returned to the screen, a
@@ -284,7 +289,7 @@ versus measured).
    What leaves the machine is the verdict-axis definitions, the item and run counts, the verdict-axis values of the
    baseline and front configurations, and the candidate material. The eval-set hash, fixed conditions, the ledger,
    reference-field values and other Datasets are not sent.
-3. **Intake** ("후보 투입", candidate intake, in the Dataset summary panel, or `#/d/{id}/intake`). Paste text or
+3. **Intake** ("Candidate intake" in the Dataset summary panel, or `#/d/{id}/intake`). Paste text or
    enter a public GitHub repository address (`https://github.com/{owner}/{repo}`) and choose addition or removal.
    For a repository only the description, the README (40KB), the file list (300 entries) and configuration files
    with fixed names (6KB each) are read. Nothing is downloaded or executed.
@@ -403,3 +408,4 @@ tests create their temporary ledgers under `lab/.tmp/` and remove them.
 | 2026-12-09 | V3-2 tab checked on a phone (person) | Passed |
 | 2026-12-09 | SC-11 clean-environment reproduction: `python:3.12-slim` and `python:3.9-slim`, no network, zero pip runs. Quick start → adapter → verdict for one's own candidate | Both exit 0, 1~2 s to a verdict, unittest 215 OK (re-run at `188a9e7`) |
 | 2026-12-09 | Eight documentation screenshots (`docs/capture_screens.py`, headless Chrome, temporary ledger) | Kept as figures. They only capture the screen and do not replace the V1R-10 checklist |
+| 2026-12-09 | English screen (`?lang=en`): the same ten screenshots as `*.en.png` (`capture_screens.py --lang en`), `tests/test_i18n.py` | Kept as figures; counts are in the implementation report. On the captured screens the only Korean left is the `한` switch button |

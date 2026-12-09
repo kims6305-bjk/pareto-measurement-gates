@@ -61,6 +61,45 @@ def bad(code: str, message: str, field: str = "") -> LabError:
     return LabError(400, code, message, field)
 
 
+# ── 표시 문장의 영어판 ───────────────────────────────────────────────────────
+# 화면 언어 전환용이다. 한국어 문장이 정본이고 영어판은 응답의 `*_en` 필드에만 실린다. 원장·해시·판정에는
+# 들어가지 않는다. 코드(판정 enum·오류 code)가 함께 가는 문장은 화면이 코드에서 옮기므로 여기에 없다.
+EN_SENTENCES = [(re.compile(p), r) for p, r in (
+    # 알림 (view 의 notices)
+    (r"기준선 (\S+)를 (\S+)가 지배합니다", r"Baseline \1 is dominated by \2"),
+    (r"기준선이 지정되지 않았습니다 — 기준선을 지정하세요", "No baseline is designated — set a baseline"),
+    (r"기준선 (\S+)의 판정 축 값이 없습니다 — 현재 시스템을 먼저 재야 합니다",
+     r"Baseline \1 has no verdict-axis values — measure the current system first"),
+    # 경고 (측정 제출 응답의 warnings)
+    (r"(\w+): 분모 건수\(n\) 미기재", r"\1: denominator count (n) not given"),
+    (r"(\w+): 값의 크기가 1e-6 미만 — 단위를 바꾸세요", r"\1: the value is smaller than 1e-6 — change the unit"),
+    (r"reach 자기 신고 — 등록된 겨냥셋과 대조하지 않았다",
+     "self-reported reach — not checked against a registered target set"),
+    (r"겨냥셋을 후보 자신이 인증했다 \(self_certified\)",
+     "the target set was certified by the candidate itself (self_certified)"),
+    (r"겨냥셋 문항이 제출되지 않아 인증 수를 서버가 세지 못했다",
+     "the target-set items were not submitted, so the server could not count the certified ones"),
+    # 사슬이 끊긴 사유 (원장 응답의 head.detail)
+    (r"원장이 비어 있다", "the ledger is empty"),
+    (r"줄이 512KB를 넘는다", "a line exceeds 512KB"),
+    (r"JSON으로 읽을 수 없는 줄", "a line cannot be parsed as JSON"),
+    (r"이벤트 형식 오류", "malformed event"),
+    (r"seq가 (\d+)이어야 하는데 (.+)", r"seq should be \1 but is \2"),
+    (r"prev_sha256이 직전 이벤트와 맞지 않는다", "prev_sha256 does not match the previous event"),
+    (r"event_sha256 불일치 \(내용이 바뀌었다\)", "event_sha256 mismatch (the content was changed)"),
+    (r"input_sha256 불일치", "input_sha256 mismatch"),
+    (r"dataset_created는 첫 이벤트여야 한다", "dataset_created must be the first event"),
+)]
+
+
+def en(text: str) -> str:
+    """표시 문장의 영어판. 짝이 없으면 받은 문장을 그대로 돌려준다."""
+    for rx, rep in EN_SENTENCES:
+        if rx.fullmatch(text):
+            return rx.sub(rep, text)
+    return text
+
+
 # ── 정규 JSON, 해시, 엄격 파싱 ───────────────────────────────────────────────
 def canonical(obj) -> str:
     return json.dumps(obj, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
@@ -792,7 +831,7 @@ def view_of(st: dict, chain_ok: bool = True) -> dict:
         "shelf": sorted(i for g in groups.values() for i in g),
         "shelf_groups": {g: sorted(ids) for g, ids in groups.items()},
         "predicted": sorted(predicted), "stairs": stairs,
-        "notices": notices,
+        "notices": notices, "notices_en": [en(n) for n in notices],
         "summary": {"n_configs": len(configs), "n_front": len(fr["front"]),
                     "n_suggest": len(fr["dominated"]),
                     "n_unresolved": lives.count("UNRESOLVED"),
@@ -955,6 +994,7 @@ class Store:
                 pool[cid] = payload["values"]
             rel = (verdict["relation"] or {}).get("relation")
             out = {"config_id": cid, "verdict": verdict, "warnings": warnings,
+                   "warnings_en": [en(w) for w in warnings],
                    "diet": (judge.diet_word(verdict["verdict"], rel)
                             if payload["config"].get("kind") == "remove" else None),
                    "front": judge.front(pool, dataset["axes"])["front"],
@@ -1051,7 +1091,7 @@ class Store:
         head = {"seq": events[-1]["seq"] if events else 0,
                 "event_sha256": events[-1]["event_sha256"] if events else ZERO_SHA,
                 "chain_ok": chain["ok"], "broken_seq": chain["broken_seq"],
-                "detail": chain["detail"]}
+                "detail": chain["detail"], "detail_en": en(chain["detail"])}
         page = [e for e in events if e["seq"] > after][:max(1, min(limit, 500))]
         return {"events": page, "head": head}
 

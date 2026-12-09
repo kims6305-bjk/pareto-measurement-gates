@@ -243,7 +243,7 @@ class MapPolish(unittest.TestCase):
         self.assertIn('class: "leader"', js)
         self.assertIn(".labels .leader", read("app.css"))
         self.assertFalse('class: "badge"' in js)               # '추정'은 이름표에 합쳐 같이 배치한다
-        self.assertIn('c.id + " · 추정"', js)
+        self.assertIn('c.id + tr(" · 추정")', js)
 
     def test_scale_pads_in_pixels(self):
         """좁은 화면에서 8% 여백이 몇 px 밖에 안 돼 고리·예측 박스 이름표가 테두리에 잘렸다."""
@@ -341,9 +341,9 @@ class V2Screens(unittest.TestCase):
         self.assertLess(js.index("const tickW ="), js.index("const X = makeScale(view, ax, L, R, 70);"))
         # 3 레이더 표의 행 머리와 구성 표의 id·판정 칸이 글자 단위로 끊겼다
         self.assertIn("nowrap", self.rule('.radar-table th[scope="row"]'))
-        self.assertIn("nowrap", self.rule('.configs th[scope="row"], .configs td[data-label="판정"]'))
+        self.assertIn("nowrap", self.rule('.configs th[scope="row"], .configs .col-verdict'))
         self.assertIn("white-space: nowrap", self.rule(".rowbtn"))
-        self.assertIn('"data-label": "판정"', js)
+        self.assertIn('"data-label": tr("판정"), class: "col-verdict v-"', js)   # CSS 는 언어와 무관한 class 로 고른다
         self.assertIn(".table-wrap { overflow-x: auto; }", css)  # 넘치면 표 안에서만 가로로 넘긴다
 
     def test_design_round_three(self):
@@ -351,7 +351,7 @@ class V2Screens(unittest.TestCase):
         js, css, html = read("app.js"), read("app.css"), read("index.html")
         # 1 범례 둘째 줄: 표식에 덧붙는 부호의 칩은 지도에 실제로 나온 것만 (칩마다 데이터 조건이 붙는다)
         legend = js[js.index("function legend("):js.index("function configTable(")]
-        marks = re.findall(r"^  if \((.+?)\) mark\(\"([a-z]+)\", \"([^\"]+)\"\);$", legend, re.M)
+        marks = re.findall(r"^  if \((.+?)\) mark\(\"([a-z]+)\", tr\(\"([^\"]+)\"\)\);$", legend, re.M)
         self.assertEqual([kind for _, kind, _ in marks], ["unknown", "minus", "ring", "faded", "band", "errbar"])
         self.assertEqual(legend.count("mark(\""), len(marks))  # 조건 없는 칩이 없다
         for cond, kind, _ in marks:
@@ -363,7 +363,7 @@ class V2Screens(unittest.TestCase):
         # 2 지도 이름표에 '−' 접두가 없다 (음수처럼 읽힌다). 빼기는 표식 안 가로줄과 범례가 말한다
         wanted = js[js.index("const wanted = "):js.index("for (const lb of placeLabels(")]
         self.assertNotIn("−", wanted.split("text:")[1])
-        self.assertIn('text: c.status === "predicted" ? (narrow ? c.id : c.id + " · 추정") : c.id + (', wanted)
+        self.assertIn('text: c.status === "predicted" ? (narrow ? c.id : c.id + tr(" · 추정")) : c.id + (', wanted)
         self.assertIn('class: "minus"', js)
         # 3 좁은 화면도 id 이름표를 보이고 겹치는 것만 숨긴다. 표식의 히트 영역은 반지름 24px 이상
         self.assertIn("if (narrow && lb.clash && lb.id !== base.id && !(sel && sel.id === lb.id)) continue;", js)
@@ -392,7 +392,7 @@ class V2Screens(unittest.TestCase):
         # 7 구간 막대에 숫자 눈금과 '겹침' 글자
         lane = js[js.index("function lane("):js.index("function decisionForm(")]
         self.assertIn('class: "lane-tick"', lane)
-        self.assertIn('text: "겹침"', lane)
+        self.assertIn('text: tr("겹침")', lane)
         # 8 머리 띠의 select 는 버튼과 같은 틀(네이티브 동작 유지, 화살표는 선 아이콘)
         self.assertIn("appearance: none", self.rule(".ds-pick select"))
         self.assertIn('<select id="ds-select"></select>', html)
@@ -402,11 +402,12 @@ class V2Screens(unittest.TestCase):
     def test_design_round_four(self):
         """4라운드(지도 밖 화면, 3축 뷰)의 회귀 검사."""
         js, css = read("app.js"), read("app.css")
+        code = js[:js.index("// ── 영어 사전")]              # 사전(파일 끝)의 키는 세지 않는다
         # 7 버그: Y 축(헛잡지 않기) 입력에 X 축의 예시가 나왔다. 예시는 축마다 다르고 셋째 축은 비어 있다
         examples = dict(re.findall(r'^    ([xyz]): \[(.*)\],$', js, re.M))
         self.assertEqual(sorted(examples), ["x", "y", "z"])
-        self.assertIn('"예: 해낸 과제 수", "예: 해야 할 과제 수"', examples["x"])
-        self.assertIn('"예: 안 한 문항 수", "예: 기회 문항 수"', examples["y"])
+        self.assertIn('tr("예: 해낸 과제 수"), tr("예: 해야 할 과제 수")', examples["x"])
+        self.assertIn('tr("예: 안 한 문항 수"), tr("예: 기회 문항 수")', examples["y"])
         self.assertNotIn("해낸 과제 수", examples["y"])
         self.assertEqual(examples["z"], '"", "", "", ""')
         self.assertIn("reachField.hidden = scope.value !== \"targeted\"", js)   # 전체 적용이면 reach 숨김
@@ -414,8 +415,8 @@ class V2Screens(unittest.TestCase):
         self.assertIn("구간이 겹치는 축이 있으면 지배가 아닙니다", js)
         self.assertIn('cfg.status === "predicted") : null; }));', js)   # 예측 구간은 추정 표기
         self.assertIn(".lane .mine.est line { stroke-dasharray", css)
-        self.assertEqual(js.count("해낸 과제 수"), 1)            # 공통 틀에 박힌 예시가 없다
-        self.assertIn('"Y — 헛잡지 않기", "하지 말아야 할 행동을 안 한 문항 ÷ 그런 기회가 있는 문항. 0~1 비율, 높을수록 좋음, CI 필수.", AXIS_EXAMPLES.y)', js)
+        self.assertEqual(code.count("해낸 과제 수"), 1)            # 공통 틀에 박힌 예시가 없다
+        self.assertIn('tr("Y — 헛잡지 않기"), tr("하지 말아야 할 행동을 안 한 문항 ÷ 그런 기회가 있는 문항. 0~1 비율, 높을수록 좋음, CI 필수."), AXIS_EXAMPLES.y)', js)
         self.assertIn("AXIS_EXAMPLES.x)", js)
         self.assertIn("AXIS_EXAMPLES.z)", js)
         # 12 버그: 3축 Dataset 의 요약이 2축 문구(우상·좌하, 사분면)였다
@@ -440,7 +441,7 @@ class V2Screens(unittest.TestCase):
         # 14 8칸 두 층이 같은 격자 틀, 캡션은 그림 묶음 위 한 번
         self.assertEqual(js.count('class: "oct-grid"'), 1)
         self.assertIn("grid-template-columns: 9rem minmax(0, 1fr) minmax(0, 1fr)", self.rule(".oct-grid"))
-        self.assertEqual(js.count("두 축만 본 투영입니다"), 1)
+        self.assertEqual(code.count("두 축만 본 투영입니다"), 1)
         self.assertIn("Math.max(300, Math.floor((width - 24) / 3))", js)   # 투영을 제 폭으로 그려 눈금이 작아지지 않는다
         # 1~6·8~10 폼: 섹션 머리, 도움말은 입력 아래, 숫자 묶음, 펼침 화살표, 붙어 다니는 액션 바, 명령 복사
         self.assertIn("float: left", self.rule("legend"))
@@ -458,7 +459,7 @@ class V2Screens(unittest.TestCase):
         self.assertIn("cursor: not-allowed", self.rule(".btn.off, .btn.primary.off"))
         self.assertIn('node.setAttribute("aria-disabled"', js)
         # 11 원장은 표 그리드. 해시는 작은 글자, 사슬은 이전 → 이 줄
-        self.assertIn('["#", "시각 (KST)", "종류", "구성", "판정", "사슬 (이전 → 이 줄)", "입력 해시"]', js)
+        self.assertIn('["#", tr("시각 (KST)"), tr("종류"), tr("구성"), tr("판정"), tr("사슬 (이전 → 이 줄)"), tr("입력 해시")]', js)
         self.assertIn('"원장 내려받기 (JSONL)"', js)
         self.assertIn("min-height: 28px", self.rule(".hash"))
         self.assertNotIn('class: "timeline"', js)
@@ -471,9 +472,10 @@ class V2Screens(unittest.TestCase):
         settings = js[js.index("async function renderSettings("):js.index("// ── 기준 정의 화면")]
         self.assertGreater(len(settings), 2000)
         # 키 입력 칸은 password 이고 값을 채우지 않는다. 서버가 준 가린 꼴만 placeholder 로 보인다
-        self.assertIn('const key = h("input", { type: "password", maxlength: 400, autocomplete: "off", placeholder: s.key_set ? "저장됨 " + s.key_masked', settings)
+        self.assertIn('const key = h("input", { type: "password", maxlength: 400, autocomplete: "off", placeholder: s.key_set ? tr("저장됨 ") + s.key_masked', settings)
         self.assertIsNone(re.search(r"\bs\.api_key|value: s\.key", js))   # 응답에서 키를 읽는 곳이 없다
-        self.assertEqual(js.count("localStorage"), 2)              # 테마뿐이다. 키·설정을 브라우저에 두지 않는다
+        self.assertEqual(js.count("localStorage"), 4)              # 테마와 화면 언어뿐이다. 키·설정을 브라우저에 두지 않는다
+        self.assertEqual(sorted(set(re.findall(r'Item\("(pfl-[a-z]+)"', js))), ["pfl-lang", "pfl-theme"])
         self.assertNotIn("sessionStorage", js)
         # 원격 전송 확인: 체크는 서버가 확인됐다고 한 때만 켜져 있다 (기본값 거부)
         self.assertIn('confirm = h("input", { type: "checkbox", checked: s.remote_confirmed })', settings)
@@ -504,7 +506,7 @@ class V2Screens(unittest.TestCase):
         blocked = intake[intake.index("const blocked = !llm.configured ?"):intake.index(": llm.remote &&")]
         self.assertIn("에이전트로 직접 추정 넣기", blocked)          # 막힌 문구에 대안이 함께 나온다
         self.assertEqual(intake.count("에이전트로 직접 추정 넣기"), 2)
-        self.assertIn('(e.actor === "agent" ? "에이전트" : e.actor)', js)
+        self.assertIn('(e.actor === "agent" ? tr("에이전트") : e.actor)', js)
         settings = js[js.index("async function renderSettings("):js.index("// ── 기준 정의 화면")]
         self.assertIn("이 기기 밖의 다른 주소로 바꾸면 저장된 키는 지워지니, 그 주소용 키를 아래에 같이 적으세요.", settings)
         self.assertIn('s.sources.api_key === "file" && !saved.key_set && !("api_key" in body)', settings)
@@ -521,7 +523,7 @@ class V2Screens(unittest.TestCase):
         self.assertEqual(re.findall(r'"([a-z]+)"', wheel),
                          ["accuracy", "stability", "safety", "decisiveness",          # 위 반원 성능 4
                           "autonomy", "speed", "economy", "simplicity"])             # 아래 반원 운영 4
-        degs = dict(re.findall(r'(\w+): \{ name: "[^"]+", deg: (-?[\d.]+) \}', js))
+        degs = dict(re.findall(r'(\w+): \{ name: tr\("[^"]+"\), deg: (-?[\d.]+) \}', js))
         self.assertEqual(len(degs), 8)
         self.assertTrue(all(float(degs[k]) > 0 for k in ("accuracy", "stability", "safety", "decisiveness")))
         self.assertTrue(all(float(degs[k]) < 0 for k in ("autonomy", "speed", "economy", "simplicity")))
@@ -548,7 +550,7 @@ class V2Screens(unittest.TestCase):
     def test_synthetic_values_are_badged(self):
         js, html = read("app.js"), read("index.html")
         """배지는 두 곳에만 둔다: 모든 화면 위에 뜨는 상단 띠(index.html)와 레이더 카드."""
-        self.assertIn('const SYNTH = "가상 값";', js)
+        self.assertIn('const SYNTH = tr("가상 값");', js)
         self.assertIn('<div id="synthetic" class="strip" hidden><span class="synth-badge">가상 값</span>', html)
         self.assertIn('$("synthetic").hidden = !(S.view && S.view.dataset.synthetic);', js)
         card = js[js.index("function radarCard("):js.index("function lane(")]
@@ -646,7 +648,7 @@ class V2Screens(unittest.TestCase):
             self.assertGreaterEqual(contrast(t["--on-btn"], t["--btn"]), 4.5)
             self.assertGreaterEqual(contrast(t["--on-btn"], t["--btn-hover"]), 4.5)
         # 6 구석 이름에 빼기 어휘를 붙이지 않고 아랫줄에 푼다  7 띠는 옅게, 경계선만 또렷하게
-        self.assertIn("`빼기라면 → ${DIET_KO[word]} ${word}`", js)
+        self.assertIn('tr("빼기라면 → {0} {1}", DIET_KO[word], word)', js)
         self.assertIn('class: "quad-sub"', js)
         self.assertIn('class: "band-edge"', js)
         self.assertLessEqual(float(re.search(r"fill-opacity: ([\d.]+)", self.rule(".band-fill")).group(1)), 0.03)

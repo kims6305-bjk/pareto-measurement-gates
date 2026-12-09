@@ -95,9 +95,9 @@ replay 以确认 `MOVED`，并非查询级独立重算。
 仅使用 Python 标准库（无 pip 安装、构建步骤或 CDN），只在本机打开。成本不是判定轴，
 只在八轴雷达卡上作为参考显示。完整说明见 [`lab/README.en.md`](lab/README.en.md)（英文）。
 
-![Pareto Frontier Lab 的象限图界面（合成演示）](lab/docs/screen-map-demo.png)
+![Pareto Frontier Lab 的象限图界面（合成演示）](lab/docs/screen-map-demo.en.png)
 
-<sub>合成演示（虚构数值）的真实界面，界面语言为韩文。右上为采纳，左下为淘汰，压在斜线带上的候选为未决。</sub>
+<sub>合成演示（虚构数值）的真实界面，此处为英文界面（应用可在韩文与英文之间切换）。右上为采纳，左下为淘汰，压在斜线带上的候选为未决。</sub>
 
 ### 何时有用
 
