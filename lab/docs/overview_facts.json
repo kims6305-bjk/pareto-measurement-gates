@@ -1,0 +1,8 @@
+{
+  "about": "개요 그림(overview.*.png)에 들어가는 숫자 가운데 스크립트가 직접 재지 못하는 것. 테스트 건수·판정 종수·레이더 축 수는 make_figures.py 가 실행·코드에서 읽는다.",
+  "freshbox": {
+    "python": ["3.12", "3.9"],
+    "seconds": "1~2",
+    "source": "lab/README.md 검증 기록 SC-11 (python:3.12-slim · python:3.9-slim, 네트워크 없음)"
+  }
+}

@@ -1,0 +1,109 @@
+<!doctype html>
+<!-- 실측 사례 요약 그림의 원본. make_figures.py 가 cases_summary.json 을 자료 자리표시(@@...@@)에 넣고 ?lang=ko|en 으로 찍는다. -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Pareto Frontier Lab cases summary</title>
+<style>
+  :root { --navy:#141F38; --amber:#B84A10; --green:#2E7D5B; --red:#B23A48; --grey:#6B7385; --line:#D9D5CB; --paper:#FAF9F6; --card:#FFFFFF; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { width: 1280px; padding: 34px 40px 32px; background: var(--paper); color: var(--navy);
+         font-family: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", "Segoe UI", system-ui, sans-serif;
+         font-size: 16.5px; line-height: 1.45; word-break: keep-all; }
+  html[lang="en"] body { word-break: normal; }
+  html[lang="en"] .who { flex-basis: 156px; }
+  h1 { margin: 0 0 6px; font-size: 36px; line-height: 1.2; letter-spacing: -.01em; }
+  .sub { margin: 0 0 20px; font-size: 18.5px; color: #3A4460; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .case { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px 14px; border-top: 6px solid var(--grey); }
+  .case.decided { border-top-color: var(--green); }
+  .case.unresolved, .case.gate_failed_reference { border-top-color: var(--amber); }
+  .head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .no { font-weight: 800; font-size: 15px; background: var(--navy); color: #fff; border-radius: 6px; padding: 2px 9px; }
+  .status { font-weight: 700; font-size: 15.5px; border-radius: 999px; padding: 2px 12px; border: 1.5px solid var(--grey); color: var(--grey); }
+  .decided .status { border-color: var(--green); color: #fff; background: var(--green); }
+  .unresolved .status, .gate_failed_reference .status { border-color: var(--amber); color: var(--amber); }
+  .tag { font: 600 13px ui-monospace, "SF Mono", Menlo, monospace; background: #EEF0F5; border-radius: 5px; padding: 2px 7px; }
+  .q { margin: 9px 0 2px; font-size: 21px; font-weight: 700; line-height: 1.3; }
+  .scale { margin: 0 0 10px; font-size: 15.5px; color: var(--grey); }
+  .bars { border-top: 1px dashed var(--line); border-bottom: 1px dashed var(--line); padding: 8px 0 6px; }
+  .bar { display: flex; align-items: center; gap: 10px; height: 25px; }
+  .who { flex: 0 0 118px; font-size: 15px; font-weight: 600; white-space: nowrap; }
+  .who small { font-weight: 400; color: var(--grey); font-size: 12.5px; }
+  .track { flex: 1; position: relative; height: 14px; background: linear-gradient(#E9E6DD, #E9E6DD) center / 100% 2px no-repeat; }
+  .track::before, .track::after { content: ""; position: absolute; top: 2px; width: 1.5px; height: 10px; background: #B9B4A6; }
+  .track::before { left: 0; } .track::after { right: 0; }
+  .ci { position: absolute; top: 4px; height: 6px; border-radius: 3px; min-width: 3px; }
+  .dot { position: absolute; top: 1px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; border: 2px solid #fff; }
+  .baseline .ci, .baseline .dot { background: var(--navy); }
+  .candidate .ci, .candidate .dot { background: var(--amber); }
+  .reference .ci, .reference .dot { background: #9AA3B2; }
+  .val { flex: 0 0 172px; font: 500 13.5px ui-monospace, "SF Mono", Menlo, monospace; white-space: nowrap; }
+  .axis { margin: 4px 0 0; font-size: 13px; color: var(--grey); }
+  ul { margin: 9px 0 8px; padding-left: 20px; }
+  li { margin: 1px 0; font-size: 15.5px; }
+  .decision { margin: 0; font-size: 15.5px; }
+  .decision b { color: var(--navy); }
+  .bottom { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+  .box { border-radius: 14px; padding: 14px 18px; }
+  .box h2 { margin: 0 0 6px; font-size: 19px; }
+  .box p { margin: 5px 0; font-size: 15.5px; }
+  .weak { background: #FFF4EC; border: 1.5px solid var(--amber); }
+  .weak h2 { color: var(--amber); }
+  .limits { background: var(--navy); color: #fff; }
+  .limits p { color: #E3E7F0; }
+  .foot { margin-top: 12px; font-size: 14px; color: var(--grey); }
+</style>
+</head>
+<body>
+  <h1 id="title"></h1>
+  <p class="sub" id="subtitle"></p>
+  <div class="grid" id="grid"></div>
+  <div class="bottom">
+    <div class="box weak"><h2 id="weak_title"></h2><div id="weak"></div></div>
+    <div class="box limits"><h2 id="limits_title"></h2><div id="limits"></div></div>
+  </div>
+  <div class="foot" id="foot"></div>
+<script>
+const D = @@DATA@@;
+const lang = new URLSearchParams(location.search).get("lang") || "ko";
+document.documentElement.lang = lang;
+const T = D.text[lang];
+const fill = (s, n) => s.replace(/\{(\w+)\}/g, (m, k) => (k in n ? n[k] : m));
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const f3 = (x) => x.toFixed(3);
+document.getElementById("title").textContent = fill(T.title, D.totals);
+document.getElementById("subtitle").textContent = T.subtitle;
+D.cases.forEach((c, i) => {
+  const t = T.cases[i], card = el("div", "case " + c.status);
+  const head = el("div", "head");
+  head.append(el("span", "no", (lang === "ko" ? "사례 " : "Case ") + c.id), el("span", "status", T.status[c.status]));
+  c.tags.forEach((x) => head.append(el("span", "tag", x)));
+  card.append(head, el("div", "q", t.q), el("p", "scale", fill(t.scale, c.n)));
+  const bars = el("div", "bars");
+  c.bars.forEach((b) => {
+    const row = el("div", "bar " + b.role), who = el("div", "who", t.who[b.who] + " ");
+    who.append(el("small", null, T.role[b.role]));
+    const track = el("div", "track"), ci = el("div", "ci"), dot = el("div", "dot");
+    ci.style.left = b.lo * 100 + "%"; ci.style.width = (b.hi - b.lo) * 100 + "%"; dot.style.left = b.value * 100 + "%";
+    track.append(ci, dot);
+    row.append(who, track, el("div", "val", `${f3(b.value)} [${f3(b.lo)}, ${f3(b.hi)}]`));
+    bars.append(row);
+  });
+  bars.append(el("p", "axis", T.axis + " · " + fill(t.bars_note, c.n)));
+  const ul = el("ul");
+  t.facts.forEach((x) => ul.append(el("li", null, fill(x, c.n))));
+  const dec = el("p", "decision");
+  dec.append(el("b", null, T.decision + ": "), t.decision);
+  card.append(bars, ul, dec);
+  document.getElementById("grid").append(card);
+});
+document.getElementById("weak_title").textContent = T.weak_title;
+[D.weak.memory_dump, D.weak.shell_command, D.weak.tool_unused].forEach((n, i) => document.getElementById("weak").append(el("p", null, fill(T.weak[i], n))));
+document.getElementById("limits_title").textContent = T.limits_title;
+T.limits.forEach((x) => document.getElementById("limits").append(el("p", null, fill(x, D.totals))));
+document.getElementById("foot").textContent = (lang === "ko" ? "자료: " : "Data: ") + "lab/docs/cases_summary.json ← " + D.source;
+</script>
+</body>
+</html>

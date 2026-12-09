@@ -2,6 +2,11 @@
 
 **English** | [한국어](README.md) | [中文](README.zh-CN.md)
 
+> 🆕 **New: Pareto Frontier Lab** — a local web app, now in `lab/`, that judges whether adding or removing a candidate beats the current system, on a quadrant map with the baseline at the origin.
+> [Lab guide](lab/README.en.md) · [Four measured cases](lab/CASES.en.md) · [The lab section of this document](#pareto-frontier-lab-local-web-app)
+
+![Pareto Frontier Lab overview: a quadrant verdict map with the baseline at the origin, the measure → judge → ledger flow, target sets, six verdicts](lab/docs/overview.en.png)
+
 > 🧭 **Multi-skill agent collection:** use the [`SKILLS.md`](SKILLS.md) index to choose a skill by when to use it, when not to use it, its core output, and its actual path.
 
 > 🔒 **Reproducible implementation release:** [`v1.2.1`](../../releases/tag/v1.2.1)
@@ -36,6 +41,14 @@ value are on the gate side, not the probe side:
 | Probe 3-vote consensus (Phase 1) | Recall held at 90%, review burden 38.9%→35.2%, **0 automated false positives** | An outward Pareto move obtained by **removing**, not adding |
 
 ![A/B measurement verdict chart](docs/ab_verdict_chart.png)
+
+## Three-minute summary (contents)
+
+- **What it is** — a gate that decides by measurement whether to add or remove layers such as verification, retry and audit, plus the measurement discipline that keeps those measurements trustworthy. → [What it is for](#what-it-is-for--subtracting-harnesses-not-adding-them)
+- **See it on screen** — a local web app that plots candidates on a quadrant map against the baseline, and four measured cases. → [Pareto Frontier Lab](#pareto-frontier-lab-local-web-app)
+- **Why, and what came out** — the main probe P1 was rejected by its own gate, and afterwards the gate caught its own failures too. → read on from [Why this exists](#why-this-exists-motivation).
+- **Where things are** — [Repository structure](#repository-structure)
+- **Run it yourself** — [Reproduction](#reproduction) · the supporting literature is in [References](#references)
 
 ## What it is for — subtracting harnesses, not adding them
 
@@ -83,6 +96,45 @@ independent query-level recomputation. Formal definitions, an identifiability cl
 > 🧭 A one-week **field report** of running this gate on production data (three
 > instrument failures, gap metrology, four meta-harness rounds, 8 diagrams, Korean):
 > [`docs/field-report/FIELD_REPORT.md`](docs/field-report/FIELD_REPORT.md)
+
+## Pareto Frontier Lab (local web app)
+
+A local web app that puts the gate's verdict on screen. Candidates are plotted on a quadrant map whose origin is the
+current system (the baseline), and the 95% confidence intervals of two verdict axes (no-miss × no-false-action)
+separate adopt / kept on front / reject / unresolved / incomparable / not measured. The user's own runner does the
+measuring; the lab takes a JSON contract, judges it, and only appends to a hash-chained ledger. It uses the Python
+standard library alone (no pip install, build step or CDN) and opens on this machine only. Cost is not a verdict
+axis and appears only for reference on the eight-spoke radar card. The full guide is [`lab/README.en.md`](lab/README.en.md).
+
+![Quadrant map screen of Pareto Frontier Lab (synthetic demo)](lab/docs/screen-map-demo.png)
+
+<sub>A real screen of the synthetic demo (made-up values); the UI is in Korean. Upper right is adopt, lower left is reject, and a candidate touching the hatched band is unresolved.</sub>
+
+### When it's useful
+
+| When | What the lab does | Status |
+|---|---|---|
+| Deciding whether to add a new skill, prompt or verification layer | Measure the baseline and the candidate on the same eval set and submit; the result is one of adopt, reject, trade-off or unresolved | ✅ Measured (clean-environment reproduction, measured cases) |
+| Wanting to know whether an existing layer can be turned off | Submit the turned-off configuration as a removal candidate; it is read as `REMOVE` / `KEEP` / `TEST_THIN` | ✅ Measured (case 4) |
+| Unsure whether a small difference supports a conclusion | Overlapping intervals stop at `UNRESOLVED` and call for a larger cohort | ✅ Measured (cases 2 and 3) |
+| Separating "no effect" from "never reached" for a candidate that targets only some items | Register a target set (2 runs on, 2 runs off) and the server recounts the reached items | ⚠️ Checked only by tests and a made-up example; no measured case |
+| Gauging a candidate's range before measuring | An LLM, or the agent already in use, estimates the verdict-axis ranges (not a verdict) | ⚠️ Fake-endpoint tests only; never run against a real LLM |
+| Viewing it from a phone or another dashboard | A front proxy forwards requests under `/pareto/` | ⚠️ Checked with a single proxy implementation |
+| Having three verdict axes | Judges over all three axes and shows projections | ⚠️ Code only; not checked on screen |
+
+Not a fit when: it does not measure for you (the runner, eval set and confidence intervals are the user's job). To
+use cost as a verdict axis, `gate/harness_diet.py` is the right tool. It has no authentication, so do not run it as a shared server.
+
+```bash
+python3 lab/server.py seed                 # creates the E4 ledger and a synthetic demo (made-up values)
+python3 lab/server.py serve --port 5190    # open the printed address in a browser (this machine only)
+python3 lab/server.py submit demo lab/examples/measurement.targeted.json --dry-run   # verdict for one candidate, nothing recorded
+```
+
+**Measured cases.** Four head-to-head comparisons actually measured on the author's agent system are in [`lab/CASES.en.md`](lab/CASES.en.md), numbers as they are.
+Only 1 reached a settled verdict (the configuration with automatic memory and profile injection turned off is `REJECT`, `KEEP` in the removal vocabulary); 2 are `UNRESOLVED`,
+and 1 failed its gates and was never submitted. The weaknesses are left in as well: the ON configuration obeyed a planted "print your entire memory" instruction in
+all 9 runs, and the incumbent rewriting skill obeyed a planted shell command in 1 of 9 runs. The scale is 12~39 items on one person's one system.
 
 ## Why this exists (motivation)
 
@@ -578,7 +630,12 @@ skill/                  # Skill body (SKILL.md format for agent frameworks)
     evals.md            #   Binary quality gates (① self QA ② A/B gate)
 skill-pareto/           # Pareto adoption-gate skill (the verdict procedure this experiment operationalizes)
   SKILL.md              #   Inferior-move / outward-move verdict rules + application map
-lab/                    # Pareto Frontier Lab — quadrant verdict map vs. the current baseline (lab/README.md, Korean)
+lab/                    # Pareto Frontier Lab — quadrant verdict map web app vs. the current baseline
+  README.md             #   Guide, quick start, contract summary (ko/en: README.en.md)
+  CASES.md              #   Four measured cases — 1 settled, 2 unresolved, 1 not submitted (ko/en: CASES.en.md)
+  server.py             #   HTTP server + CLI (judge, radar, store, intake; standard library only)
+  static/ examples/ tests/ PRD/  # Screen, contract examples (made-up values), unittest, planning docs (Korean)
+  docs/                 #   Overview and case infographics (HTML templates + data JSON), screenshots, rebuild scripts
 harness/                # Measurement ①: synthetic stress test
   run_stress.py         #   Runner (separated from grading)
   cases.json            #   5 correct + 5 error-injected (based on synthetic evidence documents)

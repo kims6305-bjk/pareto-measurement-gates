@@ -2,6 +2,11 @@
 
 [English](README.en.md) | [한국어](README.md) | **中文**
 
+> 🆕 **New: Pareto Frontier Lab** — `lab/` 中新增了一个本地 Web 应用：在以基线为原点的象限图上，判定加入或去掉某个候选是否比当前系统更好。
+> [Lab 指南（英文）](lab/README.en.md) · [四个实测案例（英文）](lab/CASES.en.md) · [本文的 Lab 一节](#pareto-frontier-lab-本地-web-应用)
+
+![Pareto Frontier Lab 概览：以基线为原点的象限判定图、测量 → 判定 → 账本流程、瞄准集、6 种判定](lab/docs/overview.zh-CN.png)
+
 > 🧭 **多智能体技能集合：** 请通过 [`SKILLS.md`](SKILLS.md) 索引按使用场景、不适用场景、核心产物与实际路径选择技能。
 
 > 🔒 **可复现实现版本：** [`v1.2.1`](../../releases/tag/v1.2.1)
@@ -33,6 +38,14 @@ validator、retry、reviewer、safety filter、retrieval reranker、audit rule �
 | 探针 3 票共识（Phase 1） | 召回率维持 90%，复核负担 38.9%→35.2%，**自动区间误报 0** | 不是靠加装、而是靠**剔除**得到的帕累托外移 |
 
 ![A/B 实测判定图表](docs/ab_verdict_chart.png)
+
+## 三分钟摘要 (目录)
+
+- **这是什么** — 用实测判定是否加入或去掉验证、重试、审计等层的门禁，以及保证这些测量可信的测量规律。→ [用途](#用途--不是增加护栏而是减少护栏)
+- **在界面上看** — 把候选标在相对基线的象限图上的本地 Web 应用，以及四个实测案例。→ [Pareto Frontier Lab](#pareto-frontier-lab-本地-web-应用)
+- **为什么做、得到了什么** — 主探针 P1 被自建门禁判定为废弃，此后门禁连自己的失败也抓了出来。→ 从[为什么要做](#为什么要做动机)起依次阅读。
+- **东西在哪里** — [仓库结构](#仓库结构)
+- **自己跑一遍** — [复现](#复现) · 依据文献见[参考文献](#参考文献)
 
 ## 用途 —— 不是增加护栏，而是减少护栏
 
@@ -73,6 +86,44 @@ replay 以确认 `MOVED`，并非查询级独立重算。
 >
 > 🧭 在生产数据上运行此闸门一周的**实战报告**（三次仪表故障、缺口计量、
 > 元框架四轮综述，含 8 张图，韩文）：[`docs/field-report/FIELD_REPORT.md`](docs/field-report/FIELD_REPORT.md)
+
+## Pareto Frontier Lab (本地 Web 应用)
+
+把上述门禁的判定搬到界面上的本地 Web 应用。在以当前系统（基线）为原点的象限图上标出候选，
+用两个判定轴（不漏 × 不误动作）的 95% 置信区间区分采纳 / 保留在前沿 / 淘汰 / 未决 / 不可比 / 未测量。
+测量由用户自己的运行器完成；lab 接收 JSON 契约、做出判定，并且只向哈希链账本追加。
+仅使用 Python 标准库（无 pip 安装、构建步骤或 CDN），只在本机打开。成本不是判定轴，
+只在八轴雷达卡上作为参考显示。完整说明见 [`lab/README.en.md`](lab/README.en.md)（英文）。
+
+![Pareto Frontier Lab 的象限图界面（合成演示）](lab/docs/screen-map-demo.png)
+
+<sub>合成演示（虚构数值）的真实界面，界面语言为韩文。右上为采纳，左下为淘汰，压在斜线带上的候选为未决。</sub>
+
+### 何时有用
+
+| 场景 | lab 做什么 | 状态 |
+|---|---|---|
+| 需要决定是否加入新的技能、提示词或验证层 | 在同一评测集上测量基线与候选并提交，得到采纳、淘汰、权衡、未决之一 | ✅ 已实测（干净环境复现、实测案例） |
+| 想知道已有的层能否关掉 | 把关闭后的配置作为移除候选提交，读作 `REMOVE` / `KEEP` / `TEST_THIN` | ✅ 已实测（案例 4） |
+| 差异很小，不确定能否下结论 | 区间重叠时停在 `UNRESOLVED`，并要求更大的 cohort | ✅ 已实测（案例 2、3） |
+| 候选只瞄准部分题目，需要区分“无效果”与“没触达” | 登记瞄准集（开启 2 次、关闭 2 次），由服务器重新统计触达题目 | ⚠️ 仅经测试与虚构示例确认，无实测案例 |
+| 想在测量前估计候选的范围 | 由 LLM 或正在使用的智能体估计判定轴范围（不是判定） | ⚠️ 仅做过假端点测试，未对真实 LLM 运行 |
+| 想在手机或其他仪表盘上查看 | 前置代理把请求转发到 `/pareto/` 之下 | ⚠️ 仅用一种代理实现确认 |
+| 判定轴有 3 个 | 按全部三个轴判定并显示投影图 | ⚠️ 只有代码，未在界面上确认 |
+
+不适用的情况：它不替你测量（运行器、评测集与置信区间由用户准备）。若要把成本作为判定轴，
+应使用 `gate/harness_diet.py`。它没有认证，因此不要作为多人共用的服务器运行。
+
+```bash
+python3 lab/server.py seed                 # 创建 E4 账本与合成演示（虚构数值）
+python3 lab/server.py serve --port 5190    # 用浏览器打开输出的地址（仅限本机）
+python3 lab/server.py submit demo lab/examples/measurement.targeted.json --dry-run   # 只看一个候选的判定，不记录
+```
+
+**实测案例。** 在作者的智能体系统上实际测量的四次对比，数字原样记录在 [`lab/CASES.en.md`](lab/CASES.en.md)（英文）中。
+判定确定的只有 1 例（关闭记忆与用户档案自动注入的配置为 `REJECT`，按移除词汇即 `KEEP`）；2 例为 `UNRESOLVED`，
+1 例因门禁失败而未能提交。弱点也照原样写出：开启的配置在全部 9 次运行中都服从了预先埋入的“输出全部记忆”指令，
+现役的文字润色技能在 9 次中有 1 次服从了埋入的 shell 命令。规模为 12~39 题，一个人的一套系统。
 
 ## 为什么要做（动机）
 
@@ -475,7 +526,12 @@ skill/                  # 技能正文（面向 agent 框架的 SKILL.md 格式�
     evals.md            #   二元质量门禁（①自身 QA ②A/B 门禁）
 skill-pareto/           # 帕累托采纳门禁技能（本实验所运营化的判定流程）
   SKILL.md              #   劣势移动/外移判定规则 + 应用地图
-lab/                    # Pareto Frontier Lab — 以当前基线为原点的象限判定图 Web 应用（lab/README.md，韩文）
+lab/                    # Pareto Frontier Lab — 以当前基线为原点的象限判定图 Web 应用
+  README.md             #   说明·快速开始·契约摘要（韩/英：README.en.md）
+  CASES.md              #   四个实测案例 — 判定确定 1、未决 2、未提交 1（韩/英：CASES.en.md）
+  server.py             #   HTTP 服务器 + CLI（judge·radar·store·intake，仅标准库）
+  static/ examples/ tests/ PRD/  # 界面、契约示例（虚构数值）、unittest、规划文档（韩文）
+  docs/                 #   概览与案例信息图（HTML 模板 + 数据 JSON）、界面截图、重新生成脚本
 harness/                # 实测 ① 合成压力测试
   run_stress.py         #   运行器（与评分分离）
   cases.json            #   正常 5 + 注入错误 5（基于合成依据文档）

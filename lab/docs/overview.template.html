@@ -1,0 +1,219 @@
+<!doctype html>
+<!-- Pareto Frontier Lab 개요 그림의 원본. make_figures.py 가 자료 자리표시(@@...@@)를 채우고 ?lang=ko|en|zh-CN 으로 찍는다. -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Pareto Frontier Lab overview</title>
+<style>
+  :root { --navy:#141F38; --amber:#B84A10; --green:#2E7D5B; --red:#B23A48; --blue:#2F5D9B; --grey:#6B7385; --line:#D9D5CB; --paper:#FAF9F6; --card:#FFFFFF; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { width: 1280px; padding: 36px 40px 34px; background: var(--paper); color: var(--navy);
+         font-family: "Pretendard", "Apple SD Gothic Neo", "PingFang SC", "Noto Sans KR", "Noto Sans SC", "Segoe UI", system-ui, sans-serif;
+         font-size: 17px; line-height: 1.45; word-break: keep-all; }
+  html[lang="en"] body, html[lang="zh-CN"] body { word-break: normal; }
+  .kicker { font-size: 16px; font-weight: 700; color: var(--amber); letter-spacing: .02em; }
+  h1 { margin: 4px 0 6px; font-size: 38px; line-height: 1.2; letter-spacing: -.01em; }
+  .sub { margin: 0 0 22px; font-size: 19px; color: #3A4460; }
+  .main { display: flex; gap: 26px; align-items: stretch; }
+  .map { flex: 0 0 566px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 16px 12px; }
+  .map h2, .flow h2 { margin: 0 0 8px; font-size: 19px; }
+  .defs { margin: 8px 2px 0; font-size: 15.5px; color: #3A4460; }
+  .defs b { color: var(--navy); }
+  .flow { flex: 1; display: flex; flex-direction: column; gap: 10px; }
+  .step { display: flex; gap: 14px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; }
+  .num { flex: 0 0 34px; height: 34px; border-radius: 50%; background: var(--navy); color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+  .step h3 { margin: 2px 0 2px; font-size: 18.5px; }
+  .step p { margin: 0; font-size: 16px; color: #3A4460; }
+  .arrow { text-align: center; color: var(--grey); font-size: 18px; line-height: .6; margin: -2px 0; }
+  .target { border-color: var(--amber); border-left: 6px solid var(--amber); }
+  .target .num { background: var(--amber); }
+  .chips { display: flex; flex-wrap: nowrap; gap: 7px; margin: 20px 0 0; align-items: center; }
+  .chips .lead { font-weight: 700; margin-right: 4px; }
+  .chip { display: inline-flex; align-items: baseline; gap: 6px; border-radius: 999px; padding: 4px 11px; font-size: 14.5px; white-space: nowrap; font-weight: 600; border: 1.5px solid; background: #fff; }
+  .chip code { font: 600 11.5px ui-monospace, "SF Mono", Menlo, monospace; opacity: .8; }
+  .c-adopt { color: var(--green); } .c-reject { color: var(--red); } .c-keep { color: var(--blue); }
+  .c-unres { color: var(--amber); } .c-shelf { color: var(--grey); }
+  .facts { display: flex; gap: 14px; margin-top: 16px; }
+  .fact { flex: 1; background: var(--navy); color: #fff; border-radius: 14px; padding: 13px 16px; }
+  .fact b { display: block; font-size: 19px; }
+  .fact span { font-size: 15px; color: #C9D0E0; }
+  .foot { margin-top: 12px; font-size: 14px; color: var(--grey); }
+  svg text { font-family: inherit; }
+</style>
+</head>
+<body>
+  <div class="kicker" data-k="kicker"></div>
+  <h1 data-k="title"></h1>
+  <p class="sub" data-k="sub"></p>
+
+  <div class="main">
+    <div class="map">
+      <h2 data-k="map_title"></h2>
+      <svg viewBox="0 0 532 404" width="532" height="404" role="img">
+        <defs>
+          <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <line x1="0" y1="0" x2="0" y2="8" stroke="#141F38" stroke-opacity=".28" stroke-width="2"/>
+          </pattern>
+        </defs>
+        <!-- 그림 영역: x 46..522, y 10..364. 원점 (284, 187) -->
+        <rect x="284" y="10" width="238" height="177" fill="#2E7D5B" fill-opacity=".13"/>
+        <rect x="46" y="187" width="238" height="177" fill="#B23A48" fill-opacity=".12"/>
+        <rect x="46" y="10" width="238" height="177" fill="#2F5D9B" fill-opacity=".07"/>
+        <rect x="284" y="187" width="238" height="177" fill="#2F5D9B" fill-opacity=".07"/>
+        <rect x="262" y="10" width="44" height="354" fill="url(#hatch)"/>
+        <rect x="46" y="167" width="476" height="40" fill="url(#hatch)"/>
+        <rect x="46" y="10" width="476" height="354" fill="none" stroke="#141F38" stroke-opacity=".35"/>
+        <line x1="46" y1="187" x2="522" y2="187" stroke="#141F38" stroke-width="1.6"/>
+        <line x1="284" y1="10" x2="284" y2="364" stroke="#141F38" stroke-width="1.6"/>
+        <!-- 사분면 이름 -->
+        <text x="512" y="34" text-anchor="end" font-size="19" font-weight="700" fill="#2E7D5B" data-k="q_adopt"></text>
+        <text x="512" y="54" text-anchor="end" font-size="13.5" fill="#2E7D5B" data-k="q_adopt_sub"></text>
+        <text x="56" y="352" font-size="19" font-weight="700" fill="#B23A48" data-k="q_reject"></text>
+        <text x="56" y="330" font-size="13.5" fill="#B23A48" data-k="q_reject_sub"></text>
+        <text x="56" y="34" font-size="17" font-weight="700" fill="#2F5D9B" data-k="q_keep"></text>
+        <text x="512" y="352" text-anchor="end" font-size="17" font-weight="700" fill="#2F5D9B" data-k="q_keep"></text>
+        <!-- 후보 예시: 채택(마름모), 상충(원), 탈락(네모), 미결(세모 + CI 상자) -->
+        <g stroke="#fff" stroke-width="2">
+          <rect x="430" y="80" width="22" height="22" transform="rotate(45 441 91)" fill="#2E7D5B"/>
+          <circle cx="128" cy="92" r="12" fill="#2F5D9B"/>
+          <rect x="136" y="262" width="22" height="22" fill="#B23A48"/>
+        </g>
+        <rect x="290" y="150" width="62" height="46" fill="#B84A10" fill-opacity=".10" stroke="#B84A10" stroke-dasharray="4 3"/>
+        <path d="M321 160 L334 184 L308 184 Z" fill="#B84A10" stroke="#fff" stroke-width="2"/>
+        <text x="360" y="146" font-size="15" font-weight="700" fill="#B84A10" data-k="q_unres"></text>
+        <text x="360" y="162" font-size="13" fill="#B84A10" data-k="q_unres_sub"></text>
+        <!-- 원점 -->
+        <circle cx="284" cy="187" r="9" fill="#fff" stroke="#141F38" stroke-width="2.4"/>
+        <line x1="275" y1="187" x2="293" y2="187" stroke="#141F38" stroke-width="2"/>
+        <line x1="284" y1="178" x2="284" y2="196" stroke="#141F38" stroke-width="2"/>
+        <text x="272" y="222" text-anchor="end" font-size="14.5" font-weight="700" fill="#141F38" data-k="origin"></text>
+        <text x="254" y="240" text-anchor="end" font-size="12.5" fill="#3A4460" data-k="band"></text>
+        <!-- 축 이름 -->
+        <text x="284" y="390" text-anchor="middle" font-size="15.5" font-weight="700" fill="#141F38" data-k="x_axis"></text>
+        <text x="20" y="187" text-anchor="middle" font-size="15.5" font-weight="700" fill="#141F38" transform="rotate(-90 20 187)" data-k="y_axis"></text>
+      </svg>
+      <p class="defs"><b data-k="x_name"></b> <span data-k="x_def"></span><br><b data-k="y_name"></b> <span data-k="y_def"></span><br><span data-k="shelf"></span></p>
+    </div>
+
+    <div class="flow">
+      <h2 data-k="flow_title"></h2>
+      <div class="step"><div class="num">1</div><div><h3 data-k="s1_h"></h3><p data-k="s1_p"></p></div></div>
+      <div class="arrow">▼</div>
+      <div class="step"><div class="num">2</div><div><h3 data-k="s2_h"></h3><p data-k="s2_p"></p></div></div>
+      <div class="arrow">▼</div>
+      <div class="step"><div class="num">3</div><div><h3 data-k="s3_h"></h3><p data-k="s3_p"></p></div></div>
+      <div class="step target"><div class="num">◎</div><div><h3 data-k="t_h"></h3><p data-k="t_p"></p></div></div>
+    </div>
+  </div>
+
+  <div class="chips">
+    <span class="lead" data-k="chips_lead"></span>
+    <span class="chip c-adopt"><span data-k="v_adopt"></span><code>ADOPT</code></span>
+    <span class="chip c-keep"><span data-k="v_keep"></span><code>KEEP_ON_FRONT</code></span>
+    <span class="chip c-reject"><span data-k="v_reject"></span><code>REJECT</code></span>
+    <span class="chip c-unres"><span data-k="v_unres"></span><code>UNRESOLVED</code></span>
+    <span class="chip c-shelf"><span data-k="v_incomp"></span><code>INCOMPARABLE</code></span>
+    <span class="chip c-shelf"><span data-k="v_notm"></span><code>NOT_MEASURED</code></span>
+  </div>
+
+  <div class="facts">
+    <div class="fact"><b data-k="f1_b"></b><span data-k="f1_s"></span></div>
+    <div class="fact"><b data-k="f2_b"></b><span data-k="f2_s"></span></div>
+    <div class="fact"><b data-k="f3_b"></b><span data-k="f3_s"></span></div>
+    <div class="fact"><b data-k="f4_b"></b><span data-k="f4_s"></span></div>
+  </div>
+  <div class="foot" data-k="foot"></div>
+
+<script>
+const D = @@DATA@@;
+const T = {
+  ko: {
+    kicker: "Pareto Frontier Lab · 로컬 웹앱",
+    title: "이 후보를 넣거나 빼면 지금 시스템보다 나아지나?",
+    sub: "지금 시스템(기준선)을 원점에 둔 사분면 지도에 후보를 찍고, 두 판정 축의 95% 신뢰구간으로 판정한다.",
+    map_title: "사분면 판정 지도 (판정은 여기서만 한다)",
+    q_adopt: "채택", q_adopt_sub: "빼기 후보라면 REMOVE",
+    q_reject: "탈락", q_reject_sub: "빼기 후보라면 KEEP",
+    q_keep: "상충 · 전선 위 보존",
+    q_unres: "미결", q_unres_sub: "CI 상자가 띠에 걸침",
+    origin: "원점 = 기준선", band: "빗금 띠 = 기준선 95% CI",
+    x_axis: "놓치지 않기 Δ →", y_axis: "헛잡지 않기 Δ →",
+    x_name: "놓치지 않기", x_def: "= 해낸 것 ÷ 해야 할 것",
+    y_name: "헛잡지 않기", y_def: "= 하지 말아야 할 행동을 안 한 비율",
+    shelf: "지도 밖 선반: 비교불가(코호트가 다름) · 미측정(도달 0 포함)",
+    flow_title: "측정 → 판정 → 원장",
+    s1_h: "측정", s1_p: "측정은 사용자의 러너가 한다. 값과 95% CI, 코호트를 JSON 계약으로 제출한다.",
+    s2_h: "판정", s2_p: "구간이 겹치면 미결, 코호트가 다르면 비교불가로 닫힌 쪽으로 실패한다. 비용은 판정 축이 아니다.",
+    s3_h: "원장", s3_p: "해시 사슬 원장에 덧붙이기만 한다. 앱은 아무것도 끄거나 지우지 않는다.",
+    t_h: "겨냥셋 — 도달부터 검증", t_p: "문항마다 켠(ON) 2회, 끈(OFF) 2회. ON [1,1]이고 OFF [0,0]인 문항만 인증하고 서버가 다시 센다. 도달 0은 \"효과 없음\"이 아니라 미측정이다.",
+    chips_lead: "판정 {verdicts}종",
+    v_adopt: "채택", v_keep: "전선 위 보존", v_reject: "탈락", v_unres: "미결", v_incomp: "비교불가", v_notm: "미측정",
+    f1_b: "Python 표준 라이브러리만", f1_s: "pip 설치 · 빌드 단계 · CDN 없음 (3.9 이상)",
+    f2_b: "unittest {tests}건 OK", f2_s: "게이트 판정기와의 패리티 · 음성대조 포함",
+    f3_b: "깨끗한 환경에서 재현", f3_s: "python {py_a} · {py_b} 컨테이너, 판정까지 {seconds}초",
+    f4_b: "{radar}각 레이더는 참고", f4_s: "성능 4축 · 운영 4축. 면적과 모양은 판정이 아니다",
+    foot: "숫자는 테스트 실행 결과와 lab/README.md 검증 기록에서 채운다 (lab/docs/make_figures.py).",
+  },
+  en: {
+    kicker: "Pareto Frontier Lab · local web app",
+    title: "Does adding or removing this candidate beat the current system?",
+    sub: "Plot candidates around the current system (the baseline) and judge them by 95% confidence intervals on two axes.",
+    map_title: "Quadrant verdict map (the only place a verdict is made)",
+    q_adopt: "Adopt", q_adopt_sub: "REMOVE for a removal candidate",
+    q_reject: "Reject", q_reject_sub: "KEEP for a removal candidate",
+    q_keep: "Trade-off · kept on front",
+    q_unres: "Unresolved", q_unres_sub: "CI box touches the band",
+    origin: "origin = baseline", band: "hatched band = baseline 95% CI",
+    x_axis: "No-miss Δ →", y_axis: "No-false-action Δ →",
+    x_name: "No-miss", x_def: "= done ÷ should have been done",
+    y_name: "No-false-action", y_def: "= share of chances with no forbidden action",
+    shelf: "Off-map shelf: incomparable (other cohort) · not measured (zero reach)",
+    flow_title: "Measure → judge → ledger",
+    s1_h: "Measure", s1_p: "The user's own runner measures. Values, 95% CIs and the cohort are submitted as a JSON contract.",
+    s2_h: "Judge", s2_p: "It fails closed: overlapping intervals are unresolved, a different cohort is incomparable. Cost is not a verdict axis.",
+    s3_h: "Ledger", s3_p: "Append-only, hash-chained ledger. The app never turns off or deletes anything.",
+    t_h: "Target set — verify reach first", t_p: "Each item runs twice ON and twice OFF. Only items with ON [1,1] and OFF [0,0] are certified, and the server recounts. Zero reach means not measured, not \"no effect\".",
+    chips_lead: "{verdicts} verdicts",
+    v_adopt: "Adopt", v_keep: "Kept on front", v_reject: "Reject", v_unres: "Unresolved", v_incomp: "Incomparable", v_notm: "Not measured",
+    f1_b: "Python standard library only", f1_s: "no pip install, build step or CDN (3.9+)",
+    f2_b: "{tests} unittest cases OK", f2_s: "incl. gate-judge parity and negative controls",
+    f3_b: "Reproduced on a clean box", f3_s: "python {py_a} · {py_b} containers, {seconds} s to a verdict",
+    f4_b: "Radar card: reference only", f4_s: "{radar} spokes (4 performance + 4 operations). Area and shape are not a verdict",
+    foot: "Numbers are filled from the test run and the verification log in lab/README.md (lab/docs/make_figures.py).",
+  },
+  "zh-CN": {
+    kicker: "Pareto Frontier Lab · 本地 Web 应用",
+    title: "加入或去掉这个候选，会比当前系统更好吗？",
+    sub: "以当前系统（基线）为原点的象限图上标出候选，用两个判定轴的 95% 置信区间判定。",
+    map_title: "象限判定图（判定只在这里做出）",
+    q_adopt: "采纳", q_adopt_sub: "若为移除候选：REMOVE",
+    q_reject: "淘汰", q_reject_sub: "若为移除候选：KEEP",
+    q_keep: "权衡 · 保留在前沿",
+    q_unres: "未决", q_unres_sub: "CI 框压在带上",
+    origin: "原点 = 基线", band: "斜线带 = 基线 95% CI",
+    x_axis: "不漏 Δ →", y_axis: "不误动作 Δ →",
+    x_name: "不漏", x_def: "= 做到的 ÷ 应做的",
+    y_name: "不误动作", y_def: "= 没有做出不该做的行为的比例",
+    shelf: "图外货架：不可比（cohort 不同）· 未测量（含触达为 0）",
+    flow_title: "测量 → 判定 → 账本",
+    s1_h: "测量", s1_p: "测量由用户自己的运行器完成。数值、95% CI 与 cohort 以 JSON 契约提交。",
+    s2_h: "判定", s2_p: "向关闭一侧失败：区间重叠为未决，cohort 不同为不可比。成本不是判定轴。",
+    s3_h: "账本", s3_p: "只向哈希链账本追加。应用不会关闭或删除任何东西。",
+    t_h: "瞄准集 — 先验证触达", t_p: "每题开启（ON）2 次、关闭（OFF）2 次。只有 ON [1,1] 且 OFF [0,0] 的题目获得认证，并由服务器重新计数。触达为 0 不是“无效果”，而是未测量。",
+    chips_lead: "{verdicts} 种判定",
+    v_adopt: "采纳", v_keep: "保留在前沿", v_reject: "淘汰", v_unres: "未决", v_incomp: "不可比", v_notm: "未测量",
+    f1_b: "仅用 Python 标准库", f1_s: "无 pip 安装、构建步骤、CDN（3.9+）",
+    f2_b: "unittest {tests} 项 OK", f2_s: "含与门禁判定器的一致性测试和阴性对照",
+    f3_b: "在干净环境中复现", f3_s: "python {py_a} · {py_b} 容器，{seconds} 秒出判定",
+    f4_b: "{radar} 轴雷达仅供参考", f4_s: "性能 4 轴 · 运营 4 轴。面积、形状不算判定",
+    foot: "数字取自测试运行结果与 lab/README.md 的验证记录（lab/docs/make_figures.py）。",
+  },
+};
+const lang = new URLSearchParams(location.search).get("lang") || "ko";
+document.documentElement.lang = lang;
+const fill = (s) => s.replace(/\{(\w+)\}/g, (m, k) => (k in D ? D[k] : m));
+document.querySelectorAll("[data-k]").forEach((e) => { e.textContent = fill(T[lang][e.dataset.k]); });
+</script>
+</body>
+</html>
