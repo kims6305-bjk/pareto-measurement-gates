@@ -274,6 +274,7 @@ def chat(eff: dict, messages: list, timeout: float = None) -> str:
     try:
         raw = _open(req, LLM_TIMEOUT if timeout is None else timeout, LLM_CAP)
     except urllib.error.HTTPError as e:          # 응답 본문은 메시지에 싣지 않는다
+        e.close()
         raise IntakeError("llm_http", f"LLM 엔드포인트가 HTTP {e.code}로 답했다")
     except (urllib.error.URLError, http.client.HTTPException, OSError) as e:
         raise IntakeError("llm_unreachable",
@@ -458,6 +459,7 @@ def _gh(url: str, cap: int, environ, truncate: bool = False) -> bytes:
     try:
         return _open(urllib.request.Request(url, headers=headers), GH_TIMEOUT, cap, truncate)
     except urllib.error.HTTPError as e:
+        e.close()                                # 열린 응답을 닫는다 (ResourceWarning)
         if e.code == 404:
             raise IntakeError("repo_not_found", "레포를 읽을 수 없다 (없거나 비공개). 자료를 "
                               "붙여넣기로 넣을 수 있다")

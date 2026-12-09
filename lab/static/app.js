@@ -969,7 +969,7 @@ function radarCard(view, cfg) {
   const val = (r) => (r ? [fmt(r.value), r.ci ? [" ", ciBox(r.ci[0], r.ci[1])] : null] : "—");
   // 수집 시점 · 출처 · n: 줄은 시점 뒤에서만 바뀐다. 짧은 출처는 n 과 한 조각이고, 긴 출처는 낱말 사이에서 접히되 n 이 끝 낱말에 붙는다
   const origin = (m) => [h("span", { class: "nb", text: m.collected_at + " ·" }), " ",
-    String(m.source).length <= 24 ? h("span", { class: "nb", text: `${m.source} · n=${m.n}` }) : `${m.source} · n=${m.n}`];
+    String(m.source).length <= 24 ? h("span", { class: "nb", text: `${m.source} · n=${m.n}` }) : `${m.source}\u00a0·\u00a0n=${m.n}`];
   const rows = WHEEL.map((key) => {
     const s = spokes[key], measured = s.state === "measured", mine = cfg.reference ? cfg.reference[key] : null;
     const sym = measured && s.symbol ? SPOKE_SYM[s.symbol] : null;

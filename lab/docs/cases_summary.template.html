@@ -34,6 +34,7 @@
   .track { flex: 1; position: relative; height: 14px; background: linear-gradient(#E9E6DD, #E9E6DD) center / 100% 2px no-repeat; }
   .track::before, .track::after { content: ""; position: absolute; top: 2px; width: 1.5px; height: 10px; background: #B9B4A6; }
   .track::before { left: 0; } .track::after { right: 0; }
+  .ci, .dot { z-index: 1; }  /* 0·1 끝점 눈금(::after)이 점·막대를 덮지 않게 */
   .ci { position: absolute; top: 4px; height: 6px; border-radius: 3px; min-width: 3px; }
   .dot { position: absolute; top: 1px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; border: 2px solid #fff; }
   .baseline .ci, .baseline .dot { background: var(--navy); }
