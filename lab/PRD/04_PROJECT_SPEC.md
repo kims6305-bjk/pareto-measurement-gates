@@ -1,14 +1,17 @@
 # 04. 프로젝트 명세 v2
 
 구현자가 이 문서만 보고 만들 수 있게 쓴다. 용어와 필드는 [02_DATA_MODEL.md](02_DATA_MODEL.md)를 따른다.
-Phase 1 구현에서 무엇이 바뀌는지는 [부록 A](#부록-a--phase-1-구현-대비-변경)와 [03 Phase 1R](03_PHASES.md)에 있다.
+본문(§1~§8)은 현재 코드를 적은 것이고 이전 판(v1) 문서 없이 읽을 수 있다. 코드의 줄 번호는 2026-12-09 기준이다.
+Phase 1 구현(v1)에서 무엇을 바꿨는지는 [부록 A](#부록-a--phase-1-구현-대비-변경)와 [03 Phase 1R](03_PHASES.md)에
+작업 기록으로 남아 있다(그 두 곳의 줄 번호는 재작업 전 스냅숏 기준이다).
 
 ## 1. 파일 구조
 
 ```
 lab/
-  README.md              빠른 시작, 계약 요약, 한계
-  .gitignore             data/
+  README.md              빠른 시작, 화면 읽는 법, 계약 요약, 한계, 검증 기록
+  CASES.md               실측 사례
+  .gitignore             data/, .tmp/, __pycache__/
   judge.py               순수 판정 함수. import는 math뿐. radar를 import하지 않는다
   radar.py               [1R 신규] 순수 표시 계산. 8축 카탈로그, 상대 눈금, 기호. 판정 필드를 만들지 않는다
   store.py               원장 append·재생, 정규 JSON 해시, 계약 검증, E4 매핑
@@ -29,56 +32,75 @@ lab/
 - `judge.py`는 파일·시계·네트워크·난수·참고 필드를 모른다. 입력은 판정 축 값뿐이다.
 - `radar.py`는 `Verdict`를 만들거나 고치지 않는다. 받는 것은 참고 필드 값과 이미 정해진 판정의 이름이다.
 - `store.py`만 `ledger.jsonl`을 연다. 읽기와 덧붙이기 둘뿐이다.
-- `intake.py`는 `store`의 `append_predicted`·`append_intake_failed`만 호출한다.
+- `intake.py`가 원장에 쓰는 길은 `store`의 `append_predicted`·`append_intake_failed` 둘뿐이다. 판정 함수를
+  부르지 않는다.
 - `app.js`는 지배·전선·판정·레이더 눈금을 계산하지 않는다. 서버가 준 `live`·`radar`·`bubble`을 그린다.
 
-스택(결정 9)은 v1과 같다: stdlib + vanilla JS + SVG, 정적 파일 3개, CSP `script-src 'self'`.
+스택(결정 9): Python 표준 라이브러리(3.9 이상) + 빌드 없는 vanilla JS + SVG. 정적 파일은 3개
+(`index.html`, `app.js`, `app.css`)이고 CSP는 `script-src 'self'`다. pip 의존성·CDN·웹폰트가 없다.
 
 ## 2. API
 
-모든 경로는 상대 경로로 호출한다. 응답은 JSON, UTF-8.
+브라우저는 모든 경로를 상대 경로로 호출한다(아래 표의 `api/…`는 서버에서 `/api/…`다). 응답은 JSON, UTF-8.
 
-### 2.1 공통 — v1과 같다
+### 2.1 공통
 
-127.0.0.1 바인드만. Host 가드(루프백 이름이 아니면 403), Origin 가드(있으면 `Host`와 같아야 함).
-쓰기는 `application/json`만(415), 본문 1바이트~256KB(413). CORS 무응답. 응답 헤더 `Cache-Control: no-store`,
-`X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, CSP. 오류 형식
-`{"error": {"code", "message", "field"?}}`. 리다이렉트 없음. Dataset별 잠금 하나 안에서 판정 계산과 원장
-append를 한다. `DELETE`·`PUT`·`PATCH`는 405.
+| 항목 | 규칙 | 어기면 |
+|---|---|---|
+| 바인드 | `127.0.0.1`에만(기본 포트 5190) | — |
+| Host 가드 | `Host`의 이름이 `127.0.0.1` 또는 `localhost`여야 한다 | 403 `host_not_allowed` |
+| Origin 가드 | `Origin` 헤더가 있으면 그 호스트:포트가 `Host`와 같아야 한다. CORS 응답 헤더는 내지 않는다 | 403 `origin_not_allowed` |
+| 메서드 | `GET`과 `POST`만. 삭제·수정 경로가 없다 | `PUT`·`DELETE`·`PATCH`·`OPTIONS`·`HEAD`는 405 `method_not_allowed` |
+| 쓰기 본문 | `Content-Type: application/json`, 1바이트~256KB. 중복 키·`NaN`·`Infinity`·깊이 32 초과는 거부 | 415 `unsupported_media_type`, 413 `too_large`, 400 `invalid_json` |
+| 응답 헤더 | `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Content-Security-Policy`(§6 S3) | — |
+| 오류 형식 | `{"error": {"code", "message", "field"?}}`. `code`는 snake_case, `message`는 한국어 | — |
+| 그 밖 | 없는 경로는 404 `not_found`, 없는 Dataset은 404 `dataset_not_found`, 처리 중 예외는 500 `internal`(스택·경로를 싣지 않는다). 리다이렉트는 없다 | — |
+
+쓰기는 Dataset별 잠금 하나 안에서 "원장 재생 → 검증 → 판정 계산 → 원장 덧붙이기"를 한다. 그래서 동시 제출이
+같은 `seq`를 쓰거나 사슬을 끊지 않는다.
 
 ### 2.2 엔드포인트
 
 | 메서드 | 경로 | 단계 | 본문 | 성공 | 주요 오류 | v2 |
 |---|---|---|---|---|---|---|
-| GET | `./`, `static/*` | 1 | — | 200 정적 파일 3개만 | 404 | |
-| GET | `api/health` | 1 | — | 200 `{"ok", "judge_version", "radar_gain", "datasets"}` | — | `radar_gain` 추가 |
-| GET | `api/datasets` | 1 | — | 200 `[{"id","title","synthetic","n_configs","baseline_id","n_axes","chain_ok"}]` | — | 필드 교체 |
-| POST | `api/datasets` | 1 | Dataset 정의 | 201 `{"id"}` | 400 `invalid_axes`·`invalid_reference_fields`·`invalid_cohort`·`invalid_dataset`, 409 `dataset_exists`, 404 `derived_from_not_found` | 규칙 변경 |
-| GET | `api/datasets/{ds}` | 1 | — | 200 파생 뷰([02 §5](02_DATA_MODEL.md)) | 404, 500 `ledger_corrupt` | 응답 변경 |
-| POST | `api/datasets/{ds}/measurements` | 1 | `pfl.measurement/2`. `?dry_run=1` 선택 | 201 `{"config_id","verdict","diet","front","warnings","input_sha256"}`. dry-run은 200 | 400 `contract_violation`·`count_mismatch`(`target.reach`가 등록된 겨냥셋의 인증 문항 수와 다름, [02 §2.9](02_DATA_MODEL.md)), 409 `baseline_required`·`already_measured`·`config_void` | 계약·응답 변경 |
-| POST | `api/datasets/{ds}/references` | 1R | `pfl.reference/1`. `?dry_run=1` 선택 | 201 `{"config_id","keys","seq"}` | 400 `contract_violation`, 404 `config_not_found`, 409 `config_void` | **신규** |
-| POST | `api/datasets/{ds}/decisions` | 1 | Decision | 201 `{"seq"}` | 400 `reason_required`, 404 `config_not_found`, 409 `not_applicable` | `set_baseline` |
-| GET | `api/datasets/{ds}/ledger`, `…/ledger.jsonl` | 1 | `?after&limit` | 200 | 404 | |
-| GET·POST | `api/settings`, `api/settings/test` | 2 | `api/settings` POST: `{"base_url","model","confirm_remote","api_key"?}`. `api/settings/test` POST: `{}` | 200 | 400 `invalid_url`, 403 `local_only` | POST로 `base_url`이 이 기기 밖의 다른 주소로 바뀌고 본문에 `api_key`가 없으면 저장된 키를 지운다(`key_set=false`) |
-| POST | `api/datasets/{ds}/candidates` | 2 | `{"mode":"paste","title","type","kind","text"}` 또는 `{"mode":"github","url","kind"}` | 202 `{"job_id"}` | 400, 409 `llm_not_configured`·`egress_unconfirmed` | `kind` |
-| GET | `api/datasets/{ds}/candidates/preview`, `api/jobs/{job_id}` | 2 | — | 200 | 404 | |
-| GET | `api/datasets/{ds}/estimates/brief` | 2 | — | 200 `{"system","schema","send","has_baseline","post","limits"}` | 404 | 에이전트 직접 추정. LLM 설정 불필요 |
-| POST | `api/datasets/{ds}/estimates` | 2 | `{"title","type","kind","text","model","estimate"}`. `model` 필수(기본값 없음) | 201 | 400 `invalid_candidate`·`invalid_estimate` | 원장 actor `agent` |
-| POST | `api/datasets/{ds}/targetsets` | 3 | TargetSet([02 §2.9](02_DATA_MODEL.md)): `{"id","config_id","certifier","rule":{"k":2},"n_tried","n_certified","items":[{"id","on":[r,r],"off":[r,r]}]}`. `items` 대신 `items_sha256`만 낼 수 있다(서버가 세지 못함으로 표시) | 201 겨냥셋 요약 `{"id","config_id","certifier","n_tried","n_certified","items_sha256","k","self_certified","items_verified","breakdown","seq","input_sha256"}` | 400 `invalid_targetset`·`count_mismatch`(`n_tried`·`n_certified`가 서버가 센 값과 다름), 404 `dataset_not_found`, 409 `targetset_exists` | **신규.** 판정 함수를 호출하지 않는다. 응답에 `verdict`·`items`가 없다 |
+| GET | `./`, `index.html`, `static/app.js`, `static/app.css` | 1 | — | 200 정적 파일 3개만(고정 목록) | 404 `not_found` | |
+| GET | `api/health` | 1 | — | 200 `{"ok", "judge_version", "radar_gain", "datasets"}`(`datasets`는 Dataset 수) | — | `radar_gain` 추가 |
+| GET | `api/datasets` | 1 | — | 200 `[{"id","title","synthetic","n_configs","baseline_id","n_axes","chain_ok","error"?}]`. v1 원장인 Dataset은 `error: "ledger_version"`이 붙고 나머지 Dataset은 정상으로 나온다 | — | 필드 교체 |
+| POST | `api/datasets` | 1 | Dataset 정의([02 §2.1](02_DATA_MODEL.md)) | 201 `{"id"}` | 400 `invalid_dataset`·`invalid_axes`·`invalid_reference_fields`·`invalid_cohort`, 404 `derived_from_not_found`, 409 `dataset_exists` | 규칙 변경 |
+| GET | `api/datasets/{ds}` | 1 | — | 200 파생 뷰([02 §5](02_DATA_MODEL.md)) | 404 `dataset_not_found`, 500 `ledger_corrupt`·`ledger_version` | 응답 변경 |
+| POST | `api/datasets/{ds}/measurements` | 1 | `pfl.measurement/2`. `?dry_run=1` 선택 | 201 `{"config_id","verdict","warnings","diet","front","input_sha256","dry_run","seq"}`. dry-run은 200이고 `seq`가 없다(원장에 쓰지 않는다) | 400 `contract_violation`·`count_mismatch`(`target.reach`가 등록된 겨냥셋의 인증 문항 수와 다름, [02 §2.9](02_DATA_MODEL.md)), 409 `baseline_required`·`already_measured`·`config_void`·`dataset_full`(Dataset의 구성이 이미 500개인데 새 구성 id를 냈다. 이미 있는 구성의 제출은 해당 없음) | 계약·응답 변경 |
+| POST | `api/datasets/{ds}/references` | 1R | `pfl.reference/1`. `?dry_run=1` 선택 | 201 `{"config_id","keys","input_sha256","dry_run","seq"}`. dry-run은 200이고 `seq`가 없다 | 400 `contract_violation`, 404 `config_not_found`, 409 `config_void`·`not_applicable`(예측 구성) | **신규** |
+| POST | `api/datasets/{ds}/decisions` | 1 | Decision([02 §2.11](02_DATA_MODEL.md)) | 201 `{"seq"}` | 400 `invalid_decision`·`reason_required`, 404 `config_not_found`, 409 `not_applicable` | `set_baseline` |
+| GET | `api/datasets/{ds}/ledger` | 1 | `?after=0&limit=200`(`limit`은 1~500으로 맞춘다) | 200 `{"events":[LedgerEvent…],"head":{"seq","event_sha256","chain_ok","broken_seq","detail"}}`. `seq > after`인 이벤트를 `limit`개까지. 사슬이 끊긴 원장도 끊긴 곳 앞까지 보여준다 | 400 `invalid_query`(정수가 아님), 404 `dataset_not_found` | |
+| GET | `api/datasets/{ds}/ledger.jsonl` | 1 | — | 200 원장 원문(`application/x-ndjson`, `Content-Disposition: attachment`) | 404 `dataset_not_found` | |
+| GET | `api/settings` | 2 | — | 200 `{"configured","base_url","model","host","key_set","key_masked","remote","remote_confirmed","sources","env","examples"}`. 키 원문은 없다 | — | |
+| POST | `api/settings` | 2 | `{"base_url"?,"model"?,"api_key"?,"confirm_remote"?}`. 낸 필드만 바꾼다. `api_key`가 `""`·`null`이면 저장된 키를 지운다 | 200 GET과 같은 꼴 | 400 `invalid_url`·`invalid_settings`, 403 `local_only`(프록시 헤더 `X-Forwarded-For`·`X-Forwarded-Host`·`Forwarded`·`Via` 중 하나라도 있는 요청) | `base_url`이 이 기기 밖의 다른 주소로 바뀌고 본문에 `api_key`가 없으면 저장된 키를 지운다(`key_set=false`) |
+| POST | `api/settings/test` | 2 | `{}` | 200 `{"ok":true,"model","host"}` 또는 `{"ok":false,"code","message"}`(연결 실패는 오류 응답이 아니다) | 403 `local_only`, 409 `llm_not_configured`·`egress_unconfirmed` | |
+| POST | `api/datasets/{ds}/candidates` | 2 | `{"mode":"paste","title","type","kind","text"}` 또는 `{"mode":"github","url","kind"}` | 202 `{"job_id"}` | 400 `invalid_candidate`·`invalid_url`, 409 `llm_not_configured`·`egress_unconfirmed`·`baseline_required`(기준선의 측정값이 없다)·`intake_busy`(다른 투입이 진행 중) | `kind` |
+| GET | `api/datasets/{ds}/candidates/preview` | 2 | — | 200 `{"llm":{"configured","host","model","remote","remote_confirmed"},"has_baseline","send","limits","examples"}`. `send`는 LLM에 나갈 Dataset 쪽 자료 그대로다(§5.2) | 404 `dataset_not_found` | |
+| GET | `api/jobs/{job_id}` | 2 | — | 200 `{"id","dataset","status","stage","calls","config_id","error","created_at"}`. `status`는 `running`·`done`·`failed`, `stage`는 `queued`·`repo`·`llm`·`record`·`done`·`failed`, `error`는 `{"code","message"}` 또는 `null` | 404 `job_not_found`(id는 16진수 16자. job은 메모리에만 있어 서버를 끄면 사라진다) | |
+| GET | `api/datasets/{ds}/estimates/brief` | 2 | — | 200 `{"system","schema","send","has_baseline","post","limits"}` | 404 `dataset_not_found` | 에이전트 직접 추정. LLM 설정 불필요 |
+| POST | `api/datasets/{ds}/estimates` | 2 | `{"title","type","kind","text","model","estimate"}`. `model` 필수(1~120자, 기본값 없음). `estimate`는 §5.3 스키마의 객체 | 201 `{"config_id"}` | 400 `invalid_candidate`·`invalid_estimate`(스키마 위반. 재질문 없음), 409 `baseline_required` | 원장 actor `agent`. lab은 LLM을 부르지 않는다 |
+| POST | `api/datasets/{ds}/targetsets` | 3 | TargetSet([02 §2.9](02_DATA_MODEL.md)): `{"id","config_id","certifier","rule":{"k":2},"n_tried","n_certified","items":[{"id","on":[r,r],"off":[r,r]}]}`. `items` 대신 `items_sha256`만 낼 수 있다(서버가 세지 못함으로 표시) | 201 겨냥셋 요약 `{"id","config_id","certifier","n_tried","n_certified","items_sha256","k","self_certified","items_verified","breakdown","seq","input_sha256"}` | 400 `invalid_targetset`·`count_mismatch`(`n_tried`·`n_certified`가 서버가 센 값과 다름), 404 `dataset_not_found`, 409 `targetset_exists`·`dataset_full`(Dataset의 겨냥셋이 이미 500개) | **신규.** 판정 함수를 호출하지 않는다. 응답에 `verdict`·`items`가 없다 |
 
-`references`는 판정 함수를 호출하지 않는다. 응답에 `verdict` 키가 없다.
+`references`는 판정 함수를 호출하지 않는다. 응답에 `verdict` 키가 없다. 표의 모든 `{ds}` 경로는 없는
+Dataset이면 404 `dataset_not_found`, 모든 POST는 §2.1의 400 `invalid_json`·413·415를 낼 수 있다. 원장 한 줄이
+512KB를 넘게 되는 쓰기는 413 `too_large`다. 삭제·수정 경로는 없다.
 
 ### 2.3 CLI
 
+`python3 lab/server.py [--data DIR] 명령 …`. 원장 디렉터리는 `--data`(하위 명령 앞에 쓴다) 또는 환경변수
+`PFL_DATA`로 바꾸고 기본은 `lab/data`다.
+
 | 명령 | 동작 | 종료코드 |
 |---|---|---|
-| `serve [--port 5190]` | 서버 시작. `PFL_PORT` | — |
-| `seed [--only e4\|demo]` | 시드 생성. 이미 있으면 건드리지 않는다 | 0 / 2 입력 오류 / 3 코호트 혼합 |
-| `submit DATASET FILE [--dry-run]` | 측정 계약 제출. 출력 `verdict=… baseline=… axes=…`(빼기는 `diet=…`) | 0 / 2 계약 위반 / 4 충돌(409) |
+| `serve [--port 5190]` | 서버 시작(127.0.0.1 전용). 포트 기본값은 환경변수 `PFL_PORT`, 없으면 5190 | — |
+| `seed [--only e4\|demo]` | 시드 생성. 구성마다 판정 한 줄, 끝에 `front`와 같은 요약 한 줄. 이미 있는 Dataset은 건드리지 않는다 | 0 / 2 입력 오류 / 3 코호트 혼합 |
+| `submit DATASET FILE [--dry-run]` | 측정 계약 제출. 출력 `verdict=… baseline=… axes=…`(빼기는 `diet=…`), `reason: …`, `input_sha256=… front=[…]`, 경고마다 `warning: …`, 끝줄 `recorded: seq=N` 또는 `dry-run: ledger unchanged`. 실패는 `{HTTP 상태} {메시지}` 한 줄 | 0 / 2 입력 오류·계약 위반(409가 아닌 모든 거부) / 4 충돌(409) |
 | `reference DATASET FILE [--dry-run]` | **1R.** 참고 필드 계약 제출. 출력 `reference: config=… keys=[…] verdict untouched` | 0 / 2 / 4 |
-| `front DATASET [--json]` | `configs=… baseline=… front=… dominated=… shelf=… predicted=…` | 0 / 2 |
-| `verify DATASET` | 해시 사슬 검사 | 0 / 1 끊김 |
-| `hash FILE` | 파일 sha256 | 0 / 2 |
+| `front DATASET [--json]` | `{ds}: configs=… baseline=… front=… dominated=…`(있을 때만 ` shelf=…`, ` predicted=…`). `--json`은 `{"front","dominated","shelf","predicted"}` | 0 / 2 |
+| `verify DATASET` | 해시 사슬 검사. `{ds}: OK events=N` 또는 `{ds}: BROKEN seq=N — 사유` | 0 / 1 끊김·없는 Dataset |
+| `hash FILE` | 파일 sha256(코호트의 `eval_set_sha256`에 넣는다) | 0 / 2 |
 
 앱은 원장 디렉터리를 지우거나 덮어쓰지 않는다. 다시 만들려면 사람이 `lab/data/{id}`를 옮긴 뒤 `seed`.
 
@@ -112,7 +134,7 @@ append를 한다. `DELETE`·`PUT`·`PATCH`는 405.
 EPS = 1e-9                                   # mh_front.EPS 와 같은 값
 
 interval(v, axis)   = v.ci                   # 판정 축은 전부 higher·interval. (lower·exact·range 분기는
-                                             #   judge.interval L39~52 에 남아 있고 예측·패리티·레이더가 쓴다)
+                                             #   judge.interval L50~63 에 남아 있고 예측·패리티·레이더가 쓴다)
 no_worse(x, y)      = x.lo >= y.hi - EPS     # x 가 y 이상임이 확정. 접촉 허용
 better(x, y)        = x.lo >  y.hi + EPS
 
@@ -149,21 +171,22 @@ provisional(prediction, dataset, baseline):  # 라벨만. Verdict 를 만들지 
 
 ### 3.2 `mh_front` 동치 증명 포인트
 
-줄 번호는 현재 `gate/scripts/mh_front.py` 기준이다. 대응하는 lab 함수는 Phase 1R에서 **고치지 않는다.**
+줄 번호는 `gate/scripts/mh_front.py`와 `lab/judge.py`의 2026-12-09 기준이다. 대응하는 lab 함수의 비교 규칙은
+Phase 1 구현 그대로이고 Phase 1R에서 **고치지 않았다**(패리티 테스트가 지킨다).
 
 | # | 포인트 | `mh_front` | lab (`judge.py`) |
 |---|---|---|---|
-| EP-1 | 이상임이 확정 | `_no_worse` L151~158 | `no_worse` L55~57 |
-| EP-2 | 확실히 낫다 | `cmp_axis` L144 | `better` L60~62 |
-| EP-3 | 지배 | `dominates` L161~165 | `dominates` L69~71 |
-| EP-4 | 관계 판별 순서 | `relation` L168~179 | `relation` L74~85 |
+| EP-1 | 이상임이 확정 | `_no_worse` L151~158 | `no_worse` L66~68 |
+| EP-2 | 확실히 낫다 | `cmp_axis` L144 | `better` L71~73 |
+| EP-3 | 지배 | `dominates` L161~165 | `dominates` L80~82 |
+| EP-4 | 관계 판별 순서 | `relation` L168~179 | `relation` L85~96 |
 | EP-5 | 접촉만 있는 쌍은 동률 | `동률(병존)` L179 | `tie` |
-| EP-6 | 전선: 지배자는 pool 전체에서, id 정렬 | `compute_front` L277~283 | `front` L107~113 |
+| EP-6 | 전선: 지배자는 pool 전체에서, id 정렬 | `compute_front` L277~283 | `front` L118~124 |
 | EP-7 | 점 비교 모드 | `ci_key=None` L132~139, L154~156 | `exact` 분기(폭 0 구간) |
 | EP-8 | 축 수에 의존하지 않는다 | `AXES`에 대한 `all`/`any` | 축 목록이 인자 |
 | EP-9 | 방향 | 두 축 모두 최대화 | `lower`는 부호 반전(거울상 검사) |
-| EP-10 | 코호트 | `validate_comparability` L90~120 | `cohort_problem` L162~181 |
-| EP-11 (v2) | 값 범위 | `validate_axes` L72~87: [0,1] | 판정 축 값·CI [0,1]. v1의 "범위 강제 안 함" 차이가 없어진다 |
+| EP-10 | 코호트 | `validate_comparability` L90~120 | `cohort_problem` L173~192 |
+| EP-11 (v2) | 값 범위 | `validate_axes` L72~87: [0,1] | 판정 축 값·CI [0,1](`store.validate_measurement`). Phase 1 구현에 있던 "범위 강제 안 함" 차이가 없어졌다 |
 
 **v2의 판정 층.** 후보 판정은 `relation(후보, 기준선)` 하나다. `mh_front`에서 같은 것은 G1의
 `dominates(base, pool[i])`(L288~293)와 `relation`이고, 2점 판정이라는 점에서는 `harness_diet.judge`
@@ -179,11 +202,25 @@ provisional(prediction, dataset, baseline):  # 라벨만. Verdict 를 만들지 
 | 동률 | `harness_diet` `EQUAL`: 점추정 동일 | `tie`: 전 축 맞닿음 | `mh_front.relation`을 따른다 |
 | 포팅하지 않는 것 | `prune_front`, `termination`, `sample_gate`, status 전이 | 없음 | 탐색 루프의 장치다 |
 
-### 3.3 성질 — v1과 같다
+### 3.3 성질
 
-비반사, 비대칭, 추이, 커버리지(`uncovered == []`), 대칭 라벨, 순서 무관(`front`는 제출 순서와 무관.
-v2에서는 **판정도** 제출 순서와 무관하다), `ADOPT`·`REJECT` 배타, 무관한 축.
-v2 추가: **참고 필드 불변**(참고 필드 값을 어떻게 바꿔도 `admit`의 출력이 같다), **`kind` 불변**.
+판정기가 항상 지켜야 하는 성질이다. `test_judge.py::Properties`가 무작위 3축 pool 2,000개(고정 시드)로 여덟
+가지를 검사하고 요약 줄에 건수를 인쇄한다.
+
+| 성질 | 뜻 |
+|---|---|
+| 비반사 | 어떤 구성도 자기 자신을 지배하지 않는다 |
+| 비대칭 | X가 Y를 지배하면 Y는 X를 지배하지 않는다 |
+| 추이 | X가 Y를, Y가 Z를 지배하면 X는 Z를 지배한다 |
+| 커버리지 | 지배당한 구성마다 그 지배자 가운데 전선 구성이 하나 이상 있다(결손 `uncovered == []`) |
+| 대칭 라벨 | `relation(X, Y)`와 `relation(Y, X)`는 거울상이다(`dominates` ↔ `dominated`, 나머지 셋은 같은 라벨) |
+| 순서 무관 | `front`의 결과는 pool에 넣은 순서와 무관하다. 판정도 비교 상대가 기준선 하나라 제출 순서와 무관하다 |
+| 지배·피지배 배타 | 한 구성을 나머지의 전선 구성들과 견줬을 때 "지배한다"와 "지배당한다"가 함께 나오지 않는다(`ADOPT`·`REJECT` 근거가 섞이지 않는다) |
+| 무관한 축 | 두 구성의 값이 같은 축을 하나 더해도 관계가 바뀌지 않는다 |
+
+Phase 1R에서 더한 성질: **참고 필드 불변**(참고 필드 값을 어떻게 바꿔도 `admit`의 출력이 같다.
+`test_radar.py::RadarNeverJudges`), **`kind` 불변**(`kind`만 다른 두 후보의 `verdict`가 같다.
+`test_judge.py::Admission`).
 
 ### 3.4 레이더 눈금 (`radar.py`)
 
@@ -249,8 +286,13 @@ assert spoke("autonomy", ALL, ref(0.8, None), ref(0.9, None))["symbol"] == "·"
 ### 4.1 화면 구성
 
 해시 라우팅. `#/`(Dataset 목록. **`e4`가 있으면 첫 화면은 `e4`의 지도다**) · `#/d/{ds}`(지도) ·
-`#/d/{ds}/c/{config}`(지도 + 상세) · `#/d/{ds}/ledger` · `#/new` · `#/d/{ds}/submit` ·
+`#/d/{ds}/c/{config}`(지도 + 상세) · `#/d/{ds}/ledger` · `#/new` · `#/new/{ds}`(승계 Dataset 폼. 원본의 축·
+참고 필드 선언이 채워진 채 열린다) · `#/d/{ds}/submit`·`#/d/{ds}/submit/{config}`(구성 id가 채워진 제출 폼) ·
 `#/d/{ds}/intake`[P2] · `#/settings`[P2] · `#/d/{ds}/targets`·`#/d/{ds}/targets/{config}`[P3].
+모르는 해시는 Dataset 목록으로 간다.
+
+지도·카드의 세부 표현(범례 구성, 이름표, 카드 제목 배치 등)은 디자인 라운드에서 다듬어졌다. 이 절과 화면이
+다르면 코드가 맞고, 화면을 읽는 법의 현재 설명은 [`lab/README.md`](../README.md)의 "화면 읽는 법"에 있다.
 
 데스크톱(폭 ≥ 1024px):
 
@@ -288,11 +330,31 @@ Dataset 요약(구성 수, 사분면별 수, 미결 수, 선반 수)을 둔다.
 
 측정 제출(`#/d/{ds}/submit`): 탭 값 입력 / JSON 붙여넣기. 구성 id·제목·종류·**더하기/빼기**, 판정 축마다
 값·하한·상한·분모 건수, 겨냥 범위, 접어 둔 "참고 필드(선택)"에 선언된 축마다 값·CI·건수·수집 시점·출처.
-코호트는 Dataset 값으로 채워지지 않는다(v1과 같다). **미리 판정**(`?dry_run=1`)과 **제출**.
+코호트 칸은 Dataset 값으로 미리 채워지지 않는다(물려주면 "같은 조건"이 신고가 아니라 기본값이 된다).
+사용자가 직접 적거나, "이 Dataset의 조건에서 쟀는가"를 묻는 확인을 거친 뒤에만 Dataset의 코호트를 복사해
+넣는다. **미리 판정**(`?dry_run=1`)과 **제출**.
 
-후보 투입[P2]·원장·설정[P2]·빈 상태는 v1과 같다. 추가되는 빈 상태: "기준선이 아직 없습니다 — 현재 시스템을
-먼저 등록하세요"(빈 사분면), "운영 축만 있습니다. 판정 축을 재야 지도에 놓입니다"(기준선이 선반에 있을 때).
-설정 화면은 `/pareto/` 접두 아래에서 읽기 전용이다(§2.4).
+후보 투입[P2](`#/d/{ds}/intake`): 맨 위에 보낼 곳(호스트, 이 기기 안/밖, 모델) 한 줄 또는 막힌 사유(LLM
+미설정 / 원격 전송 미확인 / 기준선 측정값 없음 — 서버의 `…/candidates/preview`가 준 상태를 글로 보여줄 뿐이다),
+접이식 "에이전트로 직접 추정 넣기 (LLM 설정 없이)"(`GET …/estimates/brief`와 `POST …/estimates`의 주소. LLM이
+미설정이면 펼쳐져 있다), 접이식 "LLM에 보내는 것과 보내지 않는 것", 탭 붙여넣기(제목, 종류, 후보 자료) /
+GitHub 주소, 더하기·빼기 선택, **추정 요청**. 요청하면 `api/jobs/{job_id}`를 1.5초마다 물어 단계("레포를 읽는
+중", "LLM 응답을 기다리는 중 (LLM 호출 n회째)" 등)를 `aria-live`로 보여주고, 끝나면 그 구성의 상세로 가거나
+실패 사유("원장에 투입 실패로 남겼습니다")를 보인다.
+
+원장(`#/d/{ds}/ledger`): 머리에 "사슬 정상 · 이벤트 N건" 또는 "사슬 끊김 seq N — 사유", 버튼(지도로
+돌아가기, 원장 내려받기 (JSONL), 겨냥셋), 종류·구성 거르개, 최신순 표(#, 시각 (KST), 종류와 actor, 구성, 판정,
+사슬 `이전 → 이 줄`, 입력 해시 — 누르면 복사). 줄마다 접힌 "페이로드". 판정 칸은 `config_measured`에만 값이 있다.
+
+설정[P2](`#/settings`): 상태 한 줄(미설정 / 이 기기 안 / 이 기기 밖·확인 여부), 엔드포인트 주소·모델·API 키
+(키 칸은 늘 비어 있고 저장 여부와 가린 꼴만 보인다. 환경변수가 우선하면 그 사실을 적는다), "저장된 키 지우기",
+"이 기기 밖으로 보내기" 확인 체크, **저장**·**연결 테스트**. `/pareto/` 접두 아래에서는 읽기 전용이다(§2.4).
+
+빈 상태와 오류 화면: Dataset이 없으면 "Dataset이 없습니다"와 `seed` 명령 안내. 기준선이 아직 pool에 없으면
+빈 사분면에 "기준선이 아직 없습니다 / 현재 시스템을 먼저 등록하세요"와 서버의 `notices` 문장([02 §5](02_DATA_MODEL.md)).
+구성 표가 비면 "구성이 없습니다.". 원장이 끊긴 Dataset은 "원장이 손상됐습니다"와 `verify` 명령·"원장 보기",
+v1 원장은 "옛(v1) 원장입니다"와 서버의 안내 문장. 서버에 닿지 않으면 마지막 화면을 흐리게 둔 채 "서버에 연결할
+수 없습니다"를 띄운다.
 
 겨냥셋[P3](`#/d/{ds}/targets`, 원장 화면의 "겨냥셋" 버튼): 등록된 겨냥셋 표(겨냥셋, 구성, 인증 주체, 시도,
 인증, 문항 분류) + 등록 폼. 탭 문항 입력 / JSON 붙여넣기. 문항 입력은 겨냥셋 id, 겨냥하는 구성 id, 인증 주체,
@@ -317,7 +379,7 @@ Dataset 요약(구성 수, 사분면별 수, 미결 수, 선반 수)을 둔다.
 | 5 | 유령 | 실측된 구성의 옛 예측 박스(점선, 30%)와 화살표 |
 | 6 | 십자 오차막대 + CI 박스 | 구성마다 두 축 CI의 가는 십자 오차막대. **CI 박스(직사각형, 옅은 채움)는 선택·호버·초점된 후보의 것만** 그린다 (v2.1 디자인 라운드 반영: 박스를 전부 그리면 군집이 덩어리로 읽혔다) |
 | 7 | 표식 | 아래 표 |
-| 8 | 이름표 | `id · 화면 이름`. 겹치면 선택·전선 구성만 |
+| 8 | 이름표 | `id`만 적는다(화면 이름은 툴팁·구성 표·상세에 있다). 폰에서는 서로 겹치는 이름표만 숨긴다 |
 
 **띠와 판정의 대응.** 박스가 세로 띠나 가로 띠와 겹치면(맞닿기만 한 것은 제외) 그 축 기호가 `~`이고 판정은
 미결이다. 박스가 두 띠 모두의 밖이면 놓인 사분면이 판정이다. 이 대응은 그림을 읽는 법이고, 표식의 모양과
@@ -353,26 +415,32 @@ Dataset 요약(구성 수, 사분면별 수, 미결 수, 선반 수)을 둔다.
 
 상세 패널 맨 위, 판정 배너 바로 아래다. **보여주기만 한다.**
 
-- **제목**: `radar.title`. 예: `UNRESOLVED · 성능 ~ · 운영 ▲`. 첫 낱말은 사분면 판정이다.
+- **제목**: 서버의 `radar.title`은 `UNRESOLVED · 성능 ~ · 운영 ▲` 꼴이고 첫 낱말이 사분면 판정의 화면
+  이름이다. 카드는 이것을 두 줄로 나눠 그린다. 큰 글자는 반원 요약 `성능 ~ · 운영 ▲`(`radar.perf`·`radar.ops`),
+  그 아래 작은 글자가 "사분면 판정: 미결"(빼기 후보는 한국어 뜻 + `UNRESOLVED` 같은 영문 태그)이다. 판정은 위의
+  판정 배너가 한 번만 크게 말한다. `aria-label`에는 `radar.title` 전체가 들어간다.
+- **8축이 전부 미측정이면** 카드는 한 줄 "레이더 8축 — 전부 미측정"으로 접힌다. 펼치면 회색 점선 바퀴살만 있는
+  작은 그림과 안내문(참고 필드를 선언하지 않았는지, 아직 재지 않았는지)이 나온다.
 - **바퀴살 8개, 순서 고정**(위 반원 왼쪽부터 시계 방향): 정확성 157.5° · 안정성 112.5° · 안전성 67.5° ·
   결정률 22.5° · 자동성 −22.5° · 속도 −67.5° · 경제성 −112.5° · 간결성 −157.5°. 수평선(0°·180°)이 성능과
-  운영을 가르고 양끝에 "▲ 성능 (과제 평가셋)", "▼ 운영 (인벤토리·로그)".
-- **눈금**: 동심 8각 안내선 `1 − GAIN`, 1, `1 + GAIN`. **기준원**(반지름 1)은 점선 `--radar-base`.
-- **후보 다각형**: `state == "measured"`인 이웃 꼭짓점끼리만 실선 `--radar-cand`으로 잇고 옅게 채운다.
-  **미측정 축에서는 선과 채움이 끊긴다.** 측정된 축이 하나뿐이면 점만 찍는다.
+  운영을 가르고 그림 위·아래에 "위: 성능 (과제 평가셋)", "아래: 운영 (인벤토리·로그)".
+- **눈금**: 동심 8각 안내선 `1 − GAIN`과 `1 + GAIN`. **기준원**(반지름 1)은 점선 원 `--radar-base`.
+- **후보 다각형**: `state == "measured"`인 이웃 꼭짓점끼리만 실선 `--radar-cand`으로 잇는다. **채우지 않는다**
+  (면적이 판정처럼 읽히는 것을 막는다). **미측정 축에서는 선이 끊긴다.** 측정된 축이 하나뿐이면 점만 찍는다.
 - **CI 띠**: 꼭짓점마다 바퀴살 위 `radius_ci` 구간을 굵은 선분으로. 없으면 그리지 않는다.
 - **기호**: 축 이름 옆 `▲`(`--v-adopt`) `▼`(`--v-reject`) `~`(`--v-unres`) `=` `·`. 색과 글자를 함께.
 - **미측정 축**: 바퀴살 전체를 회색 점선 `--v-notm`, 이름표에 "미측정". `undeclared`면 "미측정 (선언 안 함)".
   값·꼭짓점·띠를 그리지 않는다.
-- **이름표**: 데스크톱은 `이름` / `기준선 → 후보 기호` 두 줄(예: `경제성(tok)` / `5200 → 4100 ▲`).
-  정확성 툴팁에는 판정 축 두 값을 따로 적는다.
-- **고지(항상 보임)**: "면적과 모양은 판정이 아닙니다. 판정은 사분면 지도에서만 합니다. 바깥 = 좋음
-  (운영 축은 뒤집어 그림). 눈금 배율 {gain}."
+- **이름표**: 축 `이름`과 그 아래 `기호`(미측정 축은 "미측정") 두 줄만 싣는다. 값은 카드 아래 대체 표에
+  있다(380px 패널에서 값까지 실으면 글자가 넘친다). 대체 표의 정확성 행에는 판정 축 두 값을 따로 적는다.
+- **고지(항상 보임)**: 기호 풀이 한 줄("▲ 기준선보다 좋음 · ▼ 나쁨 · ~ 구간이 겹침(가릴 수 없음) · = 맞닿음 ·
+  회색 점선 = 미측정")과 "면적과 모양은 판정이 아닙니다. 판정은 사분면 지도에서만 합니다. 점선 원 =
+  기준선(반지름 1), 바깥 = 좋음(운영 축은 뒤집어 그림), 눈금 배율 {gain}."
 - **빼기 후보의 읽는 법**(접이식, AXIS §4): "기준원 = 현재(레이어 ON), 후보 = 레이어 OFF. 성능이 `~`이고
   운영이 바깥이면 덜어낼 근거입니다. 성능이 안쪽이면 유지입니다. 결정은 사람이 기록합니다. lab은 운영비를
   판정 축으로 쓰지 않습니다."
-- **대체 표**(카드 아래, 스크린리더·폰의 기본 경로): 축 / 기준선 값 [CI] / 후보 값 [CI] / Δ / 기호 /
-  수집 시점 / 출처. 미측정 행은 "미측정"과 사유.
+- **대체 표**(카드 아래, 스크린리더·폰의 기본 경로): 축(단위) / 기준선 [CI] / 후보 [CI] / Δ · 기호 /
+  수집 시점 · 출처 · 건수. 미측정 행은 "미측정"과 사유.
 - 기준선 자신을 선택하면 다각형 없이 기준원과 값 표만 보인다.
 - 합성 Dataset이면 카드 머리에 "가상 값" 배지.
 
@@ -426,24 +494,25 @@ Dataset 요약(구성 수, 사분면별 수, 미결 수, 선반 수)을 둔다.
 
 ### 4.6 색 토큰
 
-v1 토큰은 그대로다(`app.css` L7~40): `--bg` `--surface` `--raised` `--line` `--ink` `--ink-2` `--ink-3`
-`--accent` `--focus`, 판정 색 `--v-adopt` `--v-keep` `--v-reject` `--v-unres` `--v-incomp` `--v-notm`.
-v2에서 더하는 것:
+토큰은 `app.css`의 `:root`(다크)와 `[data-theme="light"]`에 정의한다. 바탕·글자: `--bg` `--surface` `--raised`
+`--line` `--ink` `--ink-2` `--ink-3` `--accent` `--focus`. 판정 색: `--v-adopt` `--v-keep` `--v-reject`
+`--v-unres` `--v-incomp` `--v-notm`과 그 위의 글자색 `--on-verdict`. 사분면·십자 띠·레이더·배지는 아래처럼
+토큰 두 개와 클래스로 그린다(별도 색 토큰을 늘리지 않았다).
 
-| 토큰 | 다크 | 라이트 | 용도 |
-|---|---|---|---|
-| `--q-adopt` | `--v-adopt` 8% | `--v-adopt` 7% | 우상 사분면 바탕 |
-| `--q-reject` | `--v-reject` 8% | `--v-reject` 7% | 좌하 사분면 바탕 |
-| `--cross` | `--v-unres` 10% + 빗금 | `--v-unres` 8% + 빗금 | 십자 띠. v1 `--band-opacity`·`.hatch-line`을 이름만 바꿔 쓴다 |
-| `--radar-base` | `--ink-2` | `--ink-2` | 기준원(점선 2px) |
-| `--radar-cand` | `--accent` | `--accent` | 후보 다각형(실선 2px, 채움 14%) |
-| `--badge-synth` | 글자 `--bg` / 바탕 `--accent` | 글자 `#FFFFFF` / 바탕 `--accent` | "가상 값" 배지 |
+| 이름 | 정의 (두 테마 같음) | 용도 |
+|---|---|---|
+| `.q-adopt` / `.q-reject` (클래스) | `--v-adopt` / `--v-reject` 채움 7% | 우상 / 좌하 사분면 바탕 |
+| `.band-fill`·`.hatch-line`·`.band-edge` (클래스) | `--ink-2` 채움 2.5%, 빗금 13%, 점선 경계 55% | 십자 띠(기준선 CI). 띠가 넓어도 사분면 바탕이 비친다 |
+| `--radar-base` | `--ink-2` | 기준원(점선 2px) |
+| `--radar-cand` | `--accent` | 후보 다각형의 선(실선 2px, 채움 없음)·꼭짓점·CI 띠(굵은 선, 35%) |
+| `.synth-badge` (클래스) | 글자 `--ink`, 테두리 `--ink-2` 1px, 바탕 없음 | "가상 값" 배지(상단 띠와 레이더 카드 두 곳) |
 
 규칙: 후보 다각형에 판정 색을 쓰지 않는다(모양이 판정처럼 읽히는 것을 막는다). 사분면 바탕은 장식이고 뜻은
-구석 이름 글자가 전한다. 대비 기준은 v1과 같다: 판정 색 × 3개 바탕 ≥ 4.5:1, `--ink-3`은 `--raised` 위
-본문에 쓰지 않는다, 판정 색을 배경으로 쓸 때의 글자 조합 ≥ 4.5:1. `test_static.py`가 `--badge-synth`
-조합과 `--radar-base`·`--radar-cand` × `--surface` ≥ 3:1(그래픽 요소)을 추가로 계산한다.
-시스템 글꼴만, 숫자는 `tabular-nums`, 테마는 `<html data-theme>` + `localStorage`.
+구석 이름 글자가 전한다. 대비 기준(`test_static.py`가 두 테마에서 계산한다): 판정 색 × 3개 바탕(`--bg`·
+`--surface`·`--raised`) ≥ 4.5:1, 판정 색을 배경으로 쓸 때의 글자(`--on-verdict`) ≥ 4.5:1, `--ink` × 3개 바탕
+≥ 12:1, `--ink-2` × 3개 바탕 ≥ 4.5:1, `--focus` × `--surface` ≥ 3:1, 레이더의 `--ink-2`·`--accent` × 3개 바탕
+≥ 3:1(그래픽 요소). `--ink-3`은 `--raised` 위 본문에 쓰지 않는다.
+글꼴은 설치된 것만 쓴다(웹폰트 없음), 숫자는 `tabular-nums`, 테마는 `<html data-theme>` + `localStorage`.
 
 ### 4.7 반응형 — 360px 폰 포함
 
@@ -489,8 +558,10 @@ v2에서 더하는 것:
 
 ## 5. LLM 프롬프트 계약 [P2]
 
-v1 계약에서 바뀌는 것은 세 가지다. (1) 추정 대상은 **판정 축**뿐이다. (2) 실측 자료로 기준선과 전선 구성을
-준다. (3) 후보 자료에 `kind`가 있다.
+추정 경로는 둘이고 같은 system 문구·출력 스키마·검증을 쓴다. **LLM 투입**(`POST …/candidates`)은 lab이
+설정된 엔드포인트를 부르고(§5.1~§5.5), **에이전트 직접 추정**(`GET …/estimates/brief` → `POST …/estimates`)은
+에이전트가 지시를 읽고 만든 추정 JSON을 lab이 받아 적기만 한다(§5.6). 요점 세 가지: (1) 추정 대상은 **판정
+축**뿐이다. (2) 실측 자료로 기준선과 전선 구성을 준다. (3) 후보 자료에 `kind`가 있다.
 
 ### 5.1 호출
 
@@ -555,27 +626,56 @@ v1 계약에서 바뀌는 것은 세 가지다. (1) 추정 대상은 **판정 �
 `range`는 `0 ≤ lo ≤ hi ≤ 1`. `effect == "unknown"`이면 `range`는 `null`. `confidence`는 화면에
 "모델 자기 평가"로만 보이고 어떤 계산에도 쓰지 않는다.
 
-### 5.4 파싱·재시도·후처리 — v1과 같다
+### 5.4 파싱·재시도·후처리
 
 1. 응답 content의 앞뒤 공백을 떼고 전체가 펜스로 싸여 있으면 펜스만 벗긴다. 본문 중간의 `{…}`를 잘라내는
    느슨한 추출은 하지 않는다.
-2. `json.loads`(중복 키 거부) → §5.3 검증. 실패하면 사유를 붙여 1회 재호출한다.
-3. 둘째도 실패하면 job은 failed, 원장에 `intake_failed`, 구성은 만들지 않는다. 네트워크·HTTP 오류·
-   타임아웃은 재시도하지 않는다.
+2. 엄격 JSON 파싱(`store.loads_strict`: 중복 키·`NaN`·깊이 32 초과 거부) → §5.3 검증. 실패하면 직전 응답과
+   실패 사유를 붙여 1회 재호출한다.
+3. 둘째도 실패하면 job은 `failed`, 원장에 `intake_failed`, 구성은 만들지 않는다. 네트워크·HTTP 오류·
+   타임아웃·레포 읽기 실패는 재시도하지 않는다.
 4. 후처리: 제어문자·양방향 제어문자 제거, 길이 상한, 최소 폭 넓히기(NC-17, 기준선 CI 폭),
-   `candidate_predicted` 이벤트. 구성 id는 제목·레포 이름에서 만든다.
+   `candidate_predicted` 이벤트(actor `llm`). 구성 id는 제목(레포면 레포 이름)에서 영문·숫자·`._-`만 남겨
+   48자 이하로 만든다(한글뿐이면 `candidate`). 같은 id가 이미 있으면 `-2`, `-3`…을 붙인다.
+
+job 실패 코드(`job.error.code`, 원장 `intake_failed`의 `reason`): `invalid_reply`(응답 검증 2회 실패),
+`llm_http`·`llm_unreachable`(LLM 엔드포인트), `repo_not_found`·`github_rate_limited`·`github_http`·
+`github_unreachable`·`github_bad_reply`(레포 읽기), `host_not_allowed`(GitHub 두 호스트 밖의 주소를 읽으려
+함 — 방어용), `too_large`(응답이 상한 초과), `baseline_required`(그 사이 기준선이 사라짐), `id_exhausted`(구성
+id를 만들지 못함), `internal`. 메시지에서 API 키는 가린다.
 
 LLM 출력이 닿는 곳은 `Prediction`뿐이다. `Verdict`·`Measurement`·`reference`·`Decision`·설정에는 닿지
 못한다. 프롬프트의 약속이 아니라 `intake.py`가 호출할 수 있는 함수의 범위로 보장한다.
 
-### 5.5 레포 읽기 — v1과 같다
+### 5.5 레포 읽기
 
-URL은 `^https://github\.com/{owner}/{repo}(\.git)?/?$`만. 요청 대상은 `api.github.com`과
-`raw.githubusercontent.com`뿐이고 리다이렉트도 그 안에서만 따른다. 읽는 것: 설명·언어·토픽·최근 푸시,
-README 40KB, 트리 경로 300개, 정해진 이름의 파일 6개(각 6KB: `SKILL.md`, `AGENTS.md`, `CLAUDE.md`,
-`pyproject.toml`, `package.json`, `requirements.txt`, `setup.py`, `Cargo.toml`, `go.mod`, `Makefile` 중).
+URL은 `^https://github\.com/{owner}/{repo}(\.git)?/?$`만 받는다(그 밖은 400 `invalid_url`). 요청 대상은
+`api.github.com`과 `raw.githubusercontent.com`뿐이고 **리다이렉트는 따르지 않는다**(3xx는 실패로 처리한다.
+키·토큰이 다른 호스트로 새지 않는다). 읽는 것: 설명·언어·토픽·최근 푸시, 기본 브랜치의 파일 트리(경로
+300개까지), 루트의 README(40KB까지), 루트에 있는 정해진 이름의 파일 6개까지(각 6KB까지. 이름: `SKILL.md`,
+`AGENTS.md`, `CLAUDE.md`, `pyproject.toml`, `package.json`, `requirements.txt`, `setup.py`, `Cargo.toml`,
+`go.mod`, `Makefile`. 이 순서로 앞에서 6개). 요청 타임아웃 10초.
 clone·아카이브·서브모듈·실행·압축 해제는 하지 않는다. `GITHUB_TOKEN`은 `api.github.com`에만 붙인다.
-원장에는 읽은 자료의 해시와 바이트 수만 남긴다.
+원장에는 읽은 파일의 경로·해시·바이트 수와 후보 자료 전체의 해시만 남긴다(내용은 남기지 않는다).
+
+### 5.6 에이전트 직접 추정
+
+이미 에이전트를 쓰는 사용자는 LLM 설정 없이 추정을 넣는다. lab은 LLM을 부르지 않는다.
+
+1. `GET api/datasets/{ds}/estimates/brief` → `{"system", "schema", "send", "has_baseline", "post", "limits"}`.
+   `system`은 §5.2의 system 문구, `schema`는 §5.3, `send`는 LLM 경로와 같은 Dataset 쪽 자료(판정 축 정의,
+   평가 조건, 기준선·전선 구성의 값), `post`는 `{"path", "fields"}`(보낼 곳과 본문 필드), `limits`는 후보 자료
+   글자 수 범위다.
+2. `POST api/datasets/{ds}/estimates` 본문 `{"title", "type", "kind", "text", "model", "estimate"}`. `title`·
+   `type`·`kind`·`text`는 붙여넣기 투입과 같은 규칙, `model`은 추정을 만든 모델 이름(1~120자, 기본값 없음),
+   `estimate`는 §5.3 스키마의 객체다.
+3. 검증·최소 폭 넓히기·구성 id 만들기·`candidate_predicted` 기록은 §5.4와 같다. 다른 점: 동기 처리(201
+   `{"config_id"}`), 스키마 위반은 재질문 없이 400 `invalid_estimate`이고 원장에 남지 않는다, 원장 actor는
+   `agent`, 구성의 `source.mode`와 `intake.mode`는 `"agent"`, `prediction.model`은 본문의 `model`이다.
+
+LLM 설정·원격 전송 확인(`llm_not_configured`·`egress_unconfirmed`)은 이 경로와 무관하다. 기준선의 측정값이
+없으면 409 `baseline_required`다. 커맨드센터 탭의 프록시는 이 POST를 넘기지 않으므로(§2.4) 에이전트는 lab
+주소로 직접 보낸다.
 
 ## 6. 보안 규칙
 
@@ -597,7 +697,8 @@ clone·아카이브·서브모듈·실행·압축 해제는 하지 않는다. `G
 | S14 | 오류 응답에 스택 추적·파일 경로를 싣지 않는다 | `test_api.py` |
 | S15 (v2) | 앱은 사용자 시스템의 레이어·설정·크론·파일을 끄거나 고치는 코드를 갖지 않는다. `REMOVE`는 글자일 뿐이다 | S9와 같은 소스 검사 |
 
-위협 모델은 v1과 같다: 같은 기기의 다른 웹페이지, 악의적인 레포 내용·LLM 응답, 실수로 틀린 입력.
+위협 모델: 같은 기기의 다른 웹페이지(Host·Origin 가드, CORS 무응답), 악의적인 레포 내용·LLM 응답(S4·S9·S12),
+실수로 틀린 입력(계약 검증, 덧붙이기 전용 원장).
 파일을 직접 고칠 수 있는 공격자는 범위 밖이다.
 
 ## 7. 테스트 계획
@@ -613,9 +714,9 @@ clone·아카이브·서브모듈·실행·압축 해제는 하지 않는다. `G
 | 어휘 | `diet_word`가 [02 §3.4](02_DATA_MODEL.md) 표의 7행과 같다. 문자열이 `harness_diet.py`의 판정어 집합에 들어 있다(파일을 읽어 대조). `kind`만 다른 두 후보의 `verdict`가 같다 |
 | 닫힌 실패 | 코호트 필드 하나씩 다름·빠짐·형식 오류 → `INCOMPARABLE`. reach 0, 축 빠짐, CI 없음 → `NOT_MEASURED`. 검사 순서: 코호트 불일치 + reach 0 → `INCOMPARABLE` |
 | 성질 | §3.3. 무작위 pool 2,000개, 고정 시드 |
-| 예측 | 잠정 라벨 5종. 반환에 `verdict` 키가 없다 |
+| 예측 | 잠정 라벨 6종([02 §2.8](02_DATA_MODEL.md): 가능성 4종 + 추정 불가 2종). 반환에 `verdict`·`stage` 키가 없다 |
 
-### 7.2 `test_parity.py` — 변경 없음
+### 7.2 `test_parity.py` — Phase 1 구현에서 변경 없음
 
 `MH_EXP=E4`를 import 전에 설정하고 `mh_front`를 읽기 전용으로 import한다. E4(`front`·`dominated`·6개
 순서쌍의 `relation`), 합성 pool 500개 이상, 무작위 쌍 5,000개 이상(5개 라벨 각 1회 이상), 점 모드(EP-7),
@@ -625,7 +726,8 @@ clone·아카이브·서브모듈·실행·압축 해제는 하지 않는다. `G
 ### 7.3 음성대조 — 판정 규칙 (`test_judge.py::NegativeControl`)
 
 판정기의 함수 하나를 틀린 구현으로 바꿔 끼운 뒤 해당 묶음을 `unittest.TestResult`로 안에서 돌리고 실패가
-1건 이상임을 단언한다. 끝나면 되돌린다. 제품 코드에 규칙을 끄는 스위치를 두지 않는다. v1의 5종 그대로다.
+1건 이상임을 단언한다. 끝나면 되돌린다. 제품 코드에 규칙을 끄는 스위치를 두지 않는다. 판정 규칙의 음성대조는
+아래 5종이고, 망가뜨리지 않은 판정기에서는 같은 묶음이 전부 통과함을 먼저 확인한다(`test_sane_baseline`).
 
 | 음성대조 | 바꿔 끼우는 것 | 단언 |
 |---|---|---|
@@ -650,7 +752,7 @@ clone·아카이브·서브모듈·실행·압축 해제는 하지 않는다. `G
 
 | 음성대조 | 바꿔 끼우는 것 | 단언 |
 |---|---|---|
-| **면적으로 판정** | `judge.admit`을 "후보 다각형의 면적이 기준원 8각형보다 크면 `ADOPT`, 작으면 `REJECT`"로 | `RadarNeverJudges` 묶음 실패 ≥ 1. 지정 사례 둘이 뒤집힌다: R1이 `UNRESOLVED` → `ADOPT`, (e)에서 바퀴살 순서만 바꿨는데 판정이 달라지는 쌍이 1건 이상 나온다 |
+| **면적으로 판정** | `judge.admit`을 "후보 다각형의 면적이 기준원 8각형보다 크면 `ADOPT`, 작으면 `REJECT`"로. 변형: 평균 반지름으로 판정 | `RadarNeverJudges` 묶음 실패 ≥ 1 (두 변형 각각). 지정 사례 둘이 뒤집힌다: R1이 `UNRESOLVED` → `ADOPT`, (e)에서 바퀴살 순서만 바꿨는데 판정이 달라지는 쌍이 1건 이상 나온다 |
 | **빈 축 채우기** | `radar.spoke`의 미측정 분기를 "기준선 값으로 채움(반지름 1.0)"으로. 변형: 0으로 채움 | `MissingStaysMissing` 묶음 실패 ≥ 1 (두 변형 각각) |
 
 틀린 규칙으로도 묶음이 전부 통과하면 음성대조가 실패한다. 그것은 테스트가 약하다는 신호다.
@@ -658,8 +760,8 @@ clone·아카이브·서브모듈·실행·압축 해제는 하지 않는다. `G
 ### 7.5 `test_store.py`
 
 정규 JSON 해시, 해시 사슬(한 바이트 변경·줄 삭제·순서 교환), 재생 결정성, 계약 검증([02 §3.3](02_DATA_MODEL.md)·
-[§4.6](02_DATA_MODEL.md)의 모든 행), 상태 전이(409 포함), 코호트 비상속, 소스 검사(S11, `judge.py` import)는
-v1과 같다. v2 추가·변경:
+[§4.6](02_DATA_MODEL.md)의 모든 행), 상태 전이(409 포함), 코호트 비상속, 소스 검사(S11, `judge.py` import)를
+검사한다. Phase 1R에서 더하거나 바꾼 것:
 
 - Dataset 규칙: 축 1·4개 거부, `lower`·`exact` 판정 축 거부, 분자·분모 누락 거부, 3축인데 사유 없음 거부,
   카탈로그 밖 참고 필드 거부, 승계 때 참고 필드 선언 복사.
@@ -679,9 +781,9 @@ Host·Origin 가드, 415, 413, 405, 정적 경로 탐색 404, `dry_run` 전후 �
 
 ### 7.7 `test_static.py`
 
-v1 검사(파일 3개 비어 있지 않음, 금지 패턴, 외부·절대 URL, 색 대비, import 목록, 의존성 명세 없음) +
+기본 검사(파일 3개 비어 있지 않음, 금지 패턴, 외부·절대 URL, 색 대비, import 목록, 의존성 명세 없음)에 더해:
 
-- `app.js`에 판정 재계산 표지가 없다: `dominates`·`no_worse` 식별자 0건(v1).
+- `app.js`에 판정 재계산 표지가 없다: `dominates`·`no_worse` 식별자 0건.
 - **`app.js`에 레이더 눈금·면적 계산 표지가 없다**: `shoelace`·`polygonArea`·`areaOf` 0건, `delta`·`radius`라는
   이름의 함수 정의 0건. 반지름은 서버가 준 `spoke.radius`만 쓴다.
 - "가상 값" 문자열이 정적 파일에 있다. 제거 대상 문구([03](03_PHASES.md))가 `lab/`(PRD 제외)에 0건.
@@ -734,6 +836,11 @@ v1 검사(파일 3개 비어 있지 않음, 금지 패턴, 외부·절대 URL, �
 ---
 
 ## 부록 A — Phase 1 구현 대비 변경
+
+> **이 부록은 작업 기록이다.** Phase 1R 재작업 전에 "Phase 1 구현(v1 PRD대로 만든 첫 구현)의 무엇을 왜
+> 바꾸는가"를 적은 것이고, 재작업은 끝났다. 아래의 줄 번호·줄 수·"바꾼다"는 시제는 재작업 전 스냅숏 기준이라
+> 현재 코드와 다르다. 현재 동작은 본문 §1~§8과 [02](02_DATA_MODEL.md)를 본다. v1 PRD 문서는 레포에 없다
+> (git 이력에만 있다). 이 부록을 읽는 데 필요하지 않게 v1 쪽 동작을 표의 "Phase 1 구현" 열에 적어 두었다.
 
 대상: 미커밋 Phase 1 구현(`judge.py` 272줄, `store.py` 766줄, `server.py` 431줄, `static/app.js` 954줄,
 `app.css` 285줄, `index.html` 33줄, `tests/` 5개 모듈, unittest 110건). v1 PRD의 부록 A(그 이전 프로토타입의

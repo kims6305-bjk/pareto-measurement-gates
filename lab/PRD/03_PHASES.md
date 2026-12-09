@@ -9,11 +9,15 @@
 
 | 단계 | 한 줄 | 어디서 | 상태 |
 |---|---|---|---|
-| Phase 1 | v1 PRD의 최소 세로 흐름(전선 대비 판정, 계단 지도, 합성 3축 데모) | `lab/` | 구현됨(미커밋, unittest 110건). v2에서 재작업 대상 |
-| **Phase 1R** | 재작업: 기준선 대비 판정, 사분면 지도, 레이더 카드, 참고 필드, 빼기 후보, 데모 교체 | `lab/` | 다음 작업 |
-| Phase 2 | LLM 투입과 예측 | `lab/` | 1R 뒤 |
-| Phase 3 | 커맨드센터 `/pareto/` 탭, 겨냥셋 인증 보조, 3축 등각 뷰, 공개 준비 | `lab/` + 커맨드센터(레포 밖) | 2 뒤 |
+| Phase 1 | 첫 구현(v1 PRD): 전선 대비 판정, 계단 지도, 합성 3축 데모 | `lab/` | Phase 1R로 대체됨(커밋된 적 없다. 당시 unittest 110건) |
+| **Phase 1R** | 재작업: 기준선 대비 판정, 사분면 지도, 레이더 카드, 참고 필드, 빼기 후보, 데모 교체 | `lab/` | 완료 |
+| Phase 2 | LLM 투입과 예측, 에이전트 직접 추정 | `lab/` | 완료(실제 LLM·GitHub로는 미시험. V2-2는 사람 검증 대기) |
+| Phase 3 | 커맨드센터 `/pareto/` 탭, 겨냥셋 인증 보조, 3축 등각 뷰, 공개 준비 | `lab/` + 커맨드센터(레포 밖) | 3a·3b·3d 완료, 3c 보류 |
 | Phase M | 측정: 운영 4축 실측, 성능 평가셋, 첫 OFF/ON | **lab 밖.** 계약 JSON으로만 연결 | 1R 뒤 언제든(2·3과 독립) |
+
+상태는 2026-12-09 기준이고 전체 unittest는 214건이다. 사람이 하는 검증의 실시 여부는
+[`lab/README.md`](../README.md)의 "검증 기록"에 있다. v1 PRD 문서는 레포에 없고(git 이력에만 있다) 이 문서를
+읽는 데 필요하지 않다.
 
 ---
 
@@ -21,7 +25,12 @@
 
 ### 목표와 경계
 
-v1 구현을 [01](01_PRD.md)·[02](02_DATA_MODEL.md) v2에 맞춘다. 새로 짜는 것이 아니라 고치는 것이다.
+Phase 1 구현(v1)을 [01](01_PRD.md)·[02](02_DATA_MODEL.md) v2에 맞춘다. 새로 짜는 것이 아니라 고치는 것이다.
+
+> 이 절의 "목표와 경계"·"파일 단위 변경 목록"·"제거 대상 문구"는 재작업 **전에** 쓴 작업 지시이고 재작업은
+> 끝났다. 거기 적힌 줄 번호는 재작업 전 Phase 1 구현 기준이라 현재 코드와 다르다(현재 줄 번호는
+> [02](02_DATA_MODEL.md)·[04](04_PROJECT_SPEC.md) 본문). "합성 데모 — 기대표"와 "완료 검증"은 지금도 유효한
+> 명세이고 현재 코드가 만족한다(2026-12-09 확인).
 
 **손대지 않는 것.** `judge.py`의 `interval`·`no_worse`·`better`·`dominates`·`relation`·`axis_symbols`·
 `front`·`cohort_problem`(L39~113, L140~181), `store.py`의 해시 사슬·재생 뼈대·`Store._append`(L340~377,
@@ -82,10 +91,10 @@ Dataset `demo`, `synthetic: true`. 판정 축: `no_miss`(놓치지 않기), `no_
 1. R1은 운영 축이 전부 좋아졌는데도 `UNRESOLVED`다. 레이더가 판정하지 않는다는 것을 보여주는 행이다.
 2. I는 값만 보면 S0와 겹쳐 미결처럼 보이지만 reach가 0이라 판정하지 않고 선반에 있다.
 3. C는 R2를 지배한다. C의 `no_false` 하한 0.75와 R2의 상한 0.75가 **맞닿기** 때문이다(접촉 허용).
+   전선 계산이 `mh_front`와 같은 규칙(맞닿으면 "이상"으로 친다)임을 보여준다.
 
 값은 v2.1 디자인 라운드에서 지도에서 서로 떨어져 보이게 벌렸다(우상의 A·R3·K, 원점의 S0·R1·C). 판정·전선·
 지배 맵·선반은 그 전과 같고, `test_judge.DemoInvariants`가 `judge`로 다시 계산해 지킨다.
-   전선 계산이 v1과 같은 규칙임을 보여준다.
 
 참고 필드(가상 값). S0와 R1은 8개를 계약의 `reference`에 싣는다. A는 `accuracy`만 싣고 `economy`는
 `pfl.reference/1`로 따로 낸다. 나머지 구성은 참고 필드가 없다.
@@ -101,7 +110,7 @@ Dataset `demo`, `synthetic: true`. 판정 축: `no_miss`(놓치지 않기), `no_
 | speed | 9.0 [8.6, 9.4] | 7.2 [6.9, 7.5] | +0.2 | 1.1 | `▲` |
 | autonomy | 0.80 [0.72, 0.88] | 0.80 [0.72, 0.88] | 0 | 1.0 | `~` |
 
-R1 카드 제목: `UNRESOLVED · 성능 ~ · 운영 ▲`. A: `accuracy` 0.90 [0.88, 0.92](Δ +0.6, 반지름 1.3, `▲`),
+R1 카드 제목(서버의 `radar.title`): `UNRESOLVED · 성능 ~ · 운영 ▲`. A: `accuracy` 0.90 [0.88, 0.92](Δ +0.6, 반지름 1.3, `▲`),
 `economy` 6900 [6600, 7200](Δ −0.2464, 반지름 0.8768, `▼`), 나머지 6축 미측정, 제목 `채택 · 성능 ▲ · 운영 ▼`.
 B·C·D·R2·R3의 레이더는 8축 모두 미측정이고 버블은 기본 크기에 `?`다.
 
@@ -125,7 +134,8 @@ B·C·D·R2·R3의 레이더는 8축 모두 미측정이고 버블은 기본 크
 python3 -m unittest discover -s lab/tests -t lab -v
 ```
 
-기대: 마지막 줄 `OK`, `Ran N tests`에서 N ≥ 110(v1 구현의 건수보다 줄면 테스트가 빠진 것이다), 건너뜀 0.
+기대: 마지막 줄 `OK`, `Ran N tests`에서 N ≥ 110(Phase 1 구현의 건수. 이보다 줄면 테스트가 빠진 것이다), 건너뜀 0.
+2026-12-09 현재 N = 214다.
 
 #### V1R-2 패리티 — 무변경 통과 (SC-01~03)
 
@@ -135,13 +145,18 @@ python3 -m unittest discover -s lab/tests -t lab -p "test_parity.py" -v
 ```
 
 기대: 첫 명령은 Phase 1 구현을 커밋한 뒤라면 출력 없음(미커밋 상태라면 재작업 전에 파일 sha256을 적어 두고
-대조한다). 둘째는 `OK`와 아래 요약 줄.
+대조한다). 둘째는 `OK`(테스트 7개)와 아래 요약 줄. `n`과 라벨별 건수는 하한이고(`>=`, `>0` 자리에 실제 수가
+찍힌다), 줄 끝에 `(dominated entries=…)` 같은 참고 건수가 더 붙을 수 있다.
 
 ```
-parity e4: front=['c000', 'c301', 'c302'] dominated={} pairs=3 mismatches=0
+parity e4: front=['c000', 'c301', 'c302'] dominated={} pairs=3 ordered=6 unresolved=6 mismatches=0
 parity pools: n>=500 mismatches=0
 parity pairs: n>=5000 mismatches=0 labels={dominates:>0, dominated:>0, tradeoff:>0, unresolved:>0, tie:>0}
+parity point mode: n>0 mismatches=0
+parity mirror: n>0 mismatches=0
+parity cohort: cases>0 rejected>0 accepted>0 mismatches=0
 coverage: triples=20000 uncovered=0
+gate untouched: files>0 changed=0
 ```
 
 #### V1R-3 음성대조 (SC-04, SC-13, SC-14)
@@ -150,16 +165,18 @@ coverage: triples=20000 uncovered=0
 python3 -m unittest discover -s lab/tests -t lab -k NegativeControl -v
 ```
 
-기대: `OK`, 테스트 8개 이상. 요약 줄:
+기대: `OK`, 테스트 8개 이상(2026-12-09 현재 9개: `test_judge` 6개 + `test_radar` 3개). 요약 줄(`>=1` 자리에
+실제 수가 찍힌다):
 
 ```
 negative control overlap=tie: core failures>=1 parity mismatches>=1 uncovered>=1
 negative control cohort wildcard: core failures>=1
 negative control reach ignored: core failures>=1
-negative control point estimate dominance: core failures>=1
+negative control point estimate: core failures>=1
 negative control direction ignored: core failures>=1
-negative control radar area judges: core failures>=1
-negative control missing spoke filled: core failures>=1
+negative control radar area judges: core failures>=1 order flips>=1
+negative control radar mean radius judges: core failures>=1
+negative control missing spoke filled: core failures>=1 (zero fill: >=1)
 ```
 
 #### V1R-4 시드와 CLI (SC-05)
@@ -205,10 +222,18 @@ python3 lab/server.py verify demo
 
 기대: `e4: OK events=4`, `demo: OK events=13`(생성 1 + 측정 10 + 예측 1 + 참고 필드 1).
 
-#### V1R-7 서버 바인드와 가드 — v1 V1-7과 같다
+#### V1R-7 서버 바인드와 가드
 
-`serve --port 5190` 뒤 `api/health` → `200`, `Host: evil.example` → `403`,
-`Content-Type: text/plain` POST → `415`.
+한 터미널에서 `python3 lab/server.py serve --port 5190`을 띄워 두고 다른 터미널에서:
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:5190/api/health
+curl -s -o /dev/null -w "%{http_code}\n" -H "Host: evil.example" http://127.0.0.1:5190/api/health
+curl -s -o /dev/null -w "%{http_code}\n" -X POST -H "Content-Type: text/plain" -d "{}" http://127.0.0.1:5190/api/datasets
+```
+
+기대: `200`, `403`(`host_not_allowed`), `415`(`unsupported_media_type`). 서버는 `127.0.0.1`에만 바인드하므로 같은
+기기의 다른 주소(LAN IP)로는 연결되지 않는다. 같은 검사를 `test_api.py`가 자동으로 한다.
 
 #### V1R-8 정적 파일·문구 검사 (SC-08, SC-15)
 
@@ -237,9 +262,9 @@ git status --porcelain -- . ":(exclude)lab"
 | # | 확인 | 기대 |
 |---|---|---|
 | 1 | 앱을 연다 | 첫 화면이 `e4`다. 원점에 c000, 십자가 띠로 보이고 c301·c302의 박스가 띠에 걸친다. 둘 다 미결 모양 |
-| 2 | c302를 누른다 | 배너 "미결", 레인 2개가 모두 `~`. 레이더는 8축 전부 회색 점선 "미측정" |
+| 2 | c302를 누른다 | 배너 "미결", 레인 2개가 모두 `~`. 레이더 카드는 한 줄 "레이더 8축 — 전부 미측정"으로 접혀 있고, 펼치면 8축 전부 회색 점선이다 |
 | 3 | `demo`를 연다 | 전 화면에 "가상 값" 배지. A·R3 우상, D·R2 좌하, B 좌상, C·R1은 띠 위. 선반에 I(미측정)·G(비교불가). K는 속 빈 점 |
-| 4 | R1을 누른다 | 제목 `UNRESOLVED · 성능 ~ · 운영 ▲`. 아래 반원 세 축이 기준원 밖. 배너는 여전히 미결. "면적은 뜻이 없습니다" 문구 |
+| 4 | R1을 누른다 | 카드의 큰 글자 `성능 ~ · 운영 ▲`, 그 아래 "사분면 판정: 미결 `UNRESOLVED`"(서버의 `radar.title`은 `UNRESOLVED · 성능 ~ · 운영 ▲`). 아래 반원 세 축이 기준원 밖. 배너는 여전히 미결. "면적과 모양은 판정이 아닙니다" 문구 |
 | 5 | R3를 누른다 | `REMOVE`와 "사용자 승인 후 제거. 앱은 아무것도 끄지 않습니다". 결정 버튼은 사유를 요구한다 |
 | 6 | A를 누른다 | 6축이 회색 점선, 다각형이 그 축에서 끊겨 있다. 버블이 S0보다 크다 |
 | 7 | "전선 계단" 토글 | 꺼져 있다가 켜면 A·B·C·R3를 잇는 계단이 얹힌다. 판정 표시는 그대로다 |
@@ -260,17 +285,19 @@ git status --porcelain -- . ":(exclude)lab"
 
 ## Phase 2 — LLM 투입과 예측
 
-범위는 v1과 같다: LLM 설정(0600 파일, 환경변수 우선)과 연결 테스트(FR-09), 붙여넣기·GitHub URL 투입
-(FR-07·08), job 폴링, 프롬프트 계약과 1회 재시도(FR-10), 예측 표시와 분석 카드(FR-11), 예측 → 실측 승격,
-원격 엔드포인트 확인(NC-12). 비동기로 하는 이유도 같다(커맨드센터 프록시의 15초 타임아웃).
+범위: LLM 설정(0600 파일, 환경변수 우선)과 연결 테스트(FR-09), 붙여넣기·GitHub URL 투입(FR-07·08), job
+폴링, 프롬프트 계약과 1회 재시도(FR-10), 예측 표시와 분석 카드(FR-11), 예측 → 실측 승격, 원격 엔드포인트
+확인(NC-12), 에이전트 직접 추정(`…/estimates/brief`와 `…/estimates`. lab이 LLM을 부르지 않는 경로,
+[04 §5.6](04_PROJECT_SPEC.md)). LLM 투입을 비동기 job으로 하는 이유: LLM 응답은 최대 180초가 걸리는데
+커맨드센터 프록시의 타임아웃은 15초다. 그래서 투입은 202와 job id만 돌려주고 화면이 `api/jobs/{job_id}`를 묻는다.
 
-v2에서 달라지는 점: 예측 대상은 **판정 축 범위뿐**이다. 참고 필드는 예측하지 않고 레이더는 미측정으로
-남는다. 투입 폼에 `kind`(더하기·빼기)가 있다. 잠정 라벨은 기준선 대비다.
+예측 대상은 **판정 축 범위뿐**이다. 참고 필드는 예측하지 않고 레이더는 미측정으로 남는다. 투입 폼에
+`kind`(더하기·빼기)가 있다. 잠정 라벨은 기준선 대비다.
 
 ### 완료 검증
 
-**V2-1** `python3 -m unittest discover -s lab/tests -t lab -p "test_intake.py" -v` → `OK`, 테스트 12개 이상.
-가짜 `/chat/completions` 서버를 같은 프로세스에 띄운다.
+**V2-1** `python3 -m unittest discover -s lab/tests -t lab -p "test_intake.py" -v` → `OK`, 테스트 12개 이상
+(2026-12-09 현재 31개). 가짜 `/chat/completions` 서버를 같은 프로세스에 띄운다.
 
 | 단언 | 기준 |
 |---|---|
@@ -331,7 +358,9 @@ curl -s -o /dev/null -w "%{http_code}\n" -X POST -H "Content-Type: application/j
 **V3-2** (사람, 폰) 탭에서 지도·레이더 카드·원장이 직접 접속과 같다. `/pareto/` 밖 요청 0건. 소유자 기기에서만
 제출 성공, 그 밖은 403. 설정 화면은 읽기 전용. 갤럭시 폰 세로에서 가로 스크롤 없음.
 
-**V3-3** `python3 -m unittest discover -s lab/tests -t lab -p "test_targetset.py" -v` → `OK`, 8개 이상.
+**V3-3** `python3 -m unittest discover -s lab/tests -t lab -p "test_targetset.py" -v` → `OK`, 15개 이상
+(2026-12-09 현재 `test_targetset.py`의 테스트는 15개다: 인증 6, reach 게이트 4, 표시 전용 3, HTTP 2. 이보다 줄면
+테스트가 빠진 것이다).
 ON `[1,1]`/OFF `[0,0]`만 인증(NC-06), 인증 0문항 → `NOT_MEASURED`, `reach`가 서버가 센 수와 다르면 400
 `count_mismatch`,
 `certifier: "candidate"` → `self_certified: true`, 겨냥 효과 값이 판정에 영향 없음(NC-05).
