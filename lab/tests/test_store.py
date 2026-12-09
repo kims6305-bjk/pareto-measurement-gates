@@ -570,6 +570,22 @@ class Transitions(WithDemo):
         self.assertIsNotNone(k["radar"])
         self.fails(409, "not_applicable", self.st.append_predicted, "demo", server.DEMO_PREDICTED, "seed")
 
+    def test_prediction_cannot_exceed_max_configs(self):
+        """02 §7: 예측도 구성 상한(500)을 넘기지 못한다. 꽉 찬 뒤의 예측은 409 이고 원장은 그대로다."""
+        def predicted(cid):
+            return dict(server.DEMO_PREDICTED, config=dict(server.DEMO_PREDICTED["config"], id=cid))
+        n = len(self.st.state("demo")["configs"])
+        for i in range(n, store.MAX_CONFIGS):
+            self.st.append_predicted("demo", predicted(f"p{i}"), "agent")
+        self.assertEqual(len(self.st.state("demo")["configs"]), 500)
+        before, seq = self.st.raw("demo"), self.st.ledger("demo")["head"]["seq"]
+        err = self.fails(409, "dataset_full", self.st.append_predicted, "demo", predicted("over"), "agent")
+        self.assertIn("500", err.message)
+        self.fails(409, "not_applicable", self.st.append_predicted, "demo", predicted("p499"), "agent")
+        self.assertEqual(self.st.ledger("demo")["head"]["seq"], seq)     # 원장 길이 불변
+        self.assertEqual(self.st.raw("demo"), before)
+        self.assertEqual(len(self.st.state("demo")["configs"]), 500)
+
     def test_predictions_never_enter_pool_or_verdicts(self):
         """SC-06: K 의 범위는 기준선 S0 를 지배하지만 아무것도 밀어내지 않는다."""
         view = self.st.view("demo")

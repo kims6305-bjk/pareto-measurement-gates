@@ -1,4 +1,4 @@
-"""HTTP 경로, Host·Origin 가드, 오류 코드, CLI (04 §7.5). 임시 원장과 임의 포트를 쓴다."""
+"""HTTP 경로, Host·Origin 가드, 오류 코드, CLI (04 §7.6). 임시 원장과 임의 포트를 쓴다."""
 import http.client
 import json
 import threading

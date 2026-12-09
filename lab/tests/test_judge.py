@@ -26,7 +26,7 @@ def V(*ivs, keys="abc"):
     return out
 
 
-# 01 §5.3 — E4 실측 (판정용 CI = ci_qid)
+# 01 §4.5 — E4 실측 (판정용 CI = ci_qid)
 E4 = {
     "c000": {"recall": {"value": 0.8442, "ci": [0.7716, 0.9103]},
              "specificity": {"value": 0.9247, "ci": [0.8778, 0.9660]}},

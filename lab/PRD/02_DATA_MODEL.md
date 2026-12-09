@@ -163,6 +163,7 @@ E4는 `fixed = {"model": "claude-haiku-5-5"}`라 검사 필드가 `mh_front.vali
 | `measured`, 제출 당시 판정이 쌍별 4종 또는 `BASELINE` | 실측 | 409 `already_measured`. 같은 코호트에서 유리한 결과가 나올 때까지 다시 재는 길을 열지 않는다 |
 | `void` | 실측·참고 필드 | 409 `config_void` |
 | 이미 있는 구성(상태 무관) | 예측 | 409 `not_applicable`. 실측을 예측으로 되돌리지 않는다(후보 투입은 `-2`, `-3`…을 붙인 새 id로 기록한다) |
+| 없음, 구성이 이미 500개 | 예측·실측 | 409 `dataset_full`(§7) |
 
 참고 필드 제출과 결정은 `status`를 바꾸지 않는다. `measured`에서 다른 상태로 가는 전이는 없다.
 
@@ -620,12 +621,12 @@ E4의 `radar.spokes`는 8개 모두 `state: "undeclared"`다.
 
 대상: `gate/scripts/mh_archive_e4_C2.jsonl`(4줄, 후보 3개). 같은 `candidate_id`의 마지막 줄이 최신이다
 (`mh_front.load_archive` L207~225). 가져오기 조건은 `mh_front.judgeable`(L251~264)과 같다
-(`store.mh_skip_reason` L1080~1089): `status`가 `INVALID`·`PRUNED`·`UNJUDGED`·`REJECTED_C0`가 아니고,
+(`store.mh_skip_reason` L1082~1091): `status`가 `INVALID`·`PRUNED`·`UNJUDGED`·`REJECTED_C0`가 아니고,
 `sample_gate.passed`가 `true`이고, `objectives`가 있는 레코드만 가져온다. 건너뛴 레코드는 `seed` 출력에 사유와
 함께 한 줄씩 나온다. 가져올 레코드의 코호트 4개 필드가 서로 다르면 `seed`는 종료코드 3(`cohort_mixed`)으로
 끝나고 아무것도 쓰지 않는다.
 
-필드 매핑(`store.from_mh_archive` L1100~1137, `store.mh_cohort`, `store.mh_dataset`):
+필드 매핑(`store.from_mh_archive` L1102~1139, `store.mh_cohort`, `store.mh_dataset`):
 
 | 계약 `pfl.measurement/2` | `mh_archive` 레코드 |
 |---|---|
@@ -677,7 +678,7 @@ Phase 1 구현(v1)의 매핑과 달라진 곳:
 
 | 항목 | 값 | 넘으면 |
 |---|---|---|
-| Dataset당 구성 | 500개(`store.MAX_CONFIGS`). 예측 구성도 센다 | 새 구성 id의 측정 제출이 409 `dataset_full`. 이미 있는 구성의 제출은 영향 없음 |
+| Dataset당 구성 | 500개(`store.MAX_CONFIGS`). 예측 구성도 센다 | 새 구성 id의 측정 제출과 예측 기록(LLM 투입·에이전트 직접 추정·시드)이 409 `dataset_full`. 이미 있는 구성의 제출은 영향 없음 |
 | Dataset당 겨냥셋 / 겨냥셋당 문항 | 500개 / 2,000개 | 409 `dataset_full` / 400 `invalid_targetset` |
 | 판정 축 / 참고 필드 선언 | 2~3개 / 0~8개 | 400 `invalid_axes` / `invalid_reference_fields` |
 | 코호트 `fixed` 키 | 16개 | 400 `invalid_cohort`(Dataset 생성 때) |

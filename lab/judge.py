@@ -97,7 +97,7 @@ def relation(X: dict, Y: dict, axes: list) -> str:
 
 
 def axis_symbols(X: dict, Y: dict, axes: list) -> dict:
-    """축별 기호 (X 기준, 방향 정규화 후): '>' '<' '=' '~'  (02 §2.8)."""
+    """축별 기호 (X 기준, 방향 정규화 후): '>' '<' '=' '~'  (02 §2.10)."""
     out = {}
     for a, (x, y) in zip(axes, _pairs(X, Y, axes)):
         if better(x, y):
@@ -171,7 +171,7 @@ def _cohort_format(c) -> str:
 
 
 def cohort_problem(c, ref) -> str:
-    """'' 이면 비교 가능. 아니면 사유. 빠진 필드를 '같음'으로 치지 않는다 (02 §2.3)."""
+    """'' 이면 비교 가능. 아니면 사유. 빠진 필드를 '같음'으로 치지 않는다 (02 §2.4)."""
     bad = _cohort_format(c)
     if bad:
         return bad

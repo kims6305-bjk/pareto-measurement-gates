@@ -1,4 +1,4 @@
-"""정적 파일 금지 패턴, 색 토큰 대비, 소스 import 검사 (04 §7.6).
+"""정적 파일 금지 패턴, 색 토큰 대비, 소스 import 검사 (04 §7.7).
 
 '0건이 정답'인 검사라서 파일을 실제로 읽었는지(바이트 수 > 0)를 함께 단언한다.
 """
@@ -194,7 +194,7 @@ class StaticFiles(unittest.TestCase):
         self.assertIn("prefers-reduced-motion", read("app.js"))
 
     def test_token_contrast(self):
-        """04 §4.4: 판정 색 × 바탕 3개 ≥ 4.5, 배너 글자 조합 ≥ 4.5 (WCAG 상대 휘도)."""
+        """04 §4.6: 판정 색 × 바탕 3개 ≥ 4.5, 배너 글자 조합 ≥ 4.5 (WCAG 상대 휘도)."""
         themes = {"dark": tokens(r":root"), "light": tokens(r'\[data-theme="light"\]')}
         checked, lowest = 0, 99.0
         for name, t in themes.items():

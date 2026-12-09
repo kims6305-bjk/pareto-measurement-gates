@@ -80,7 +80,7 @@ lab/
 | GET | `api/datasets/{ds}/candidates/preview` | 2 | — | 200 `{"llm":{"configured","host","model","remote","remote_confirmed"},"has_baseline","send","limits","examples"}`. `send`는 LLM에 나갈 Dataset 쪽 자료 그대로다(§5.2) | 404 `dataset_not_found` | |
 | GET | `api/jobs/{job_id}` | 2 | — | 200 `{"id","dataset","status","stage","calls","config_id","error","created_at"}`. `status`는 `running`·`done`·`failed`, `stage`는 `queued`·`repo`·`llm`·`record`·`done`·`failed`, `error`는 `{"code","message"}` 또는 `null` | 404 `job_not_found`(id는 16진수 16자. job은 메모리에만 있어 서버를 끄면 사라진다) | |
 | GET | `api/datasets/{ds}/estimates/brief` | 2 | — | 200 `{"system","schema","send","has_baseline","post","limits"}` | 404 `dataset_not_found` | 에이전트 직접 추정. LLM 설정 불필요 |
-| POST | `api/datasets/{ds}/estimates` | 2 | `{"title","type","kind","text","model","estimate"}`. `model` 필수(1~120자, 기본값 없음). `estimate`는 §5.3 스키마의 객체 | 201 `{"config_id"}` | 400 `invalid_candidate`·`invalid_estimate`(스키마 위반. 재질문 없음), 409 `baseline_required` | 원장 actor `agent`. lab은 LLM을 부르지 않는다 |
+| POST | `api/datasets/{ds}/estimates` | 2 | `{"title","type","kind","text","model","estimate"}`. `model` 필수(1~120자, 기본값 없음). `estimate`는 §5.3 스키마의 객체 | 201 `{"config_id"}` | 400 `invalid_candidate`·`invalid_estimate`(스키마 위반. 재질문 없음), 409 `baseline_required`·`dataset_full`(Dataset의 구성이 이미 500개) | 원장 actor `agent`. lab은 LLM을 부르지 않는다 |
 | POST | `api/datasets/{ds}/targetsets` | 3 | TargetSet([02 §2.9](02_DATA_MODEL.md)): `{"id","config_id","certifier","rule":{"k":2},"n_tried","n_certified","items":[{"id","on":[r,r],"off":[r,r]}]}`. `items` 대신 `items_sha256`만 낼 수 있다(서버가 세지 못함으로 표시) | 201 겨냥셋 요약 `{"id","config_id","certifier","n_tried","n_certified","items_sha256","k","self_certified","items_verified","breakdown","seq","input_sha256"}` | 400 `invalid_targetset`·`count_mismatch`(`n_tried`·`n_certified`가 서버가 센 값과 다름), 404 `dataset_not_found`, 409 `targetset_exists`·`dataset_full`(Dataset의 겨냥셋이 이미 500개) | **신규.** 판정 함수를 호출하지 않는다. 응답에 `verdict`·`items`가 없다 |
 
 `references`는 판정 함수를 호출하지 않는다. 응답에 `verdict` 키가 없다. 표의 모든 `{ds}` 경로는 없는
@@ -642,7 +642,7 @@ job 실패 코드(`job.error.code`, 원장 `intake_failed`의 `reason`): `invali
 `llm_http`·`llm_unreachable`(LLM 엔드포인트), `repo_not_found`·`github_rate_limited`·`github_http`·
 `github_unreachable`·`github_bad_reply`(레포 읽기), `host_not_allowed`(GitHub 두 호스트 밖의 주소를 읽으려
 함 — 방어용), `too_large`(응답이 상한 초과), `baseline_required`(그 사이 기준선이 사라짐), `id_exhausted`(구성
-id를 만들지 못함), `internal`. 메시지에서 API 키는 가린다.
+id를 만들지 못함), `dataset_full`(Dataset의 구성이 이미 500개), `internal`. 메시지에서 API 키는 가린다.
 
 LLM 출력이 닿는 곳은 `Prediction`뿐이다. `Verdict`·`Measurement`·`reference`·`Decision`·설정에는 닿지
 못한다. 프롬프트의 약속이 아니라 `intake.py`가 호출할 수 있는 함수의 범위로 보장한다.

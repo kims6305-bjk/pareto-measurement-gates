@@ -1007,11 +1007,13 @@ class Store:
             if cid in st["configs"]:
                 raise LabError(409, "not_applicable",
                                f"{cid}: 이미 있는 구성은 예측으로 되돌리지 않는다", "config.id")
+            if len(st["configs"]) >= MAX_CONFIGS:
+                raise LabError(409, "dataset_full", f"Dataset당 구성은 {MAX_CONFIGS}개까지다")
             ev = self._append(ds, st["head"], "candidate_predicted", actor, payload, cid)
             return {"config_id": cid, "seq": ev["seq"]}
 
     def append_intake_failed(self, ds: str, payload, actor: str) -> dict:
-        """투입 실패 기록 (02 §2.11). 구성을 만들지 않고, 재생에서도 아무 상태를 바꾸지 않는다."""
+        """투입 실패 기록 (02 §2.12). 구성을 만들지 않고, 재생에서도 아무 상태를 바꾸지 않는다."""
         with self.lock(ds):
             st = self.state(ds)
             _only(payload, ("intake", "reason", "detail", "calls"), "", "contract_violation")
@@ -1078,7 +1080,7 @@ def load_mh_archive(text: str) -> dict:
 
 
 def mh_skip_reason(rec: dict) -> str:
-    """'' 이면 가져온다. mh_front.judgeable 과 같은 조건 (02 §6.1)."""
+    """'' 이면 가져온다. mh_front.judgeable 과 같은 조건 (02 §6)."""
     if rec.get("status") in _MH_SKIP:
         return f"status {rec['status']}"
     gate = rec.get("sample_gate")
@@ -1138,7 +1140,7 @@ def from_mh_archive(rec: dict) -> dict:
 
 
 def mh_dataset(ds_id: str, title: str, recs: list, archive_name: str, archive_sha: str) -> dict:
-    """Dataset 정의. 가져올 모든 레코드의 코호트 4개 필드가 같아야 한다 (02 §6.2)."""
+    """Dataset 정의. 가져올 모든 레코드의 코호트 4개 필드가 같아야 한다 (02 §6)."""
     cohorts = [mh_cohort(r) for r in recs]
     for c in cohorts:
         prob = judge.cohort_problem(c, cohorts[0])
