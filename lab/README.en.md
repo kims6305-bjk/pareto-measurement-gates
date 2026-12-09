@@ -131,6 +131,10 @@ are not read and produce the same instruction.
 
 <sub>Removal candidate R1 of the synthetic demo (made-up values). The right panel shows the verdict banner, the half summary "성능 ~ · 운영 ▲" (performance ~ · operations ▲) and a symbol per axis.</sub>
 
+![Close-up of R1's eight-spoke radar card](docs/screen-radar-demo.png)
+
+<sub>Close-up of the same card (2x). The upper half holds the 4 performance axes, the lower half the 4 operations axes, and the dotted circle is the baseline. Area and shape are not a verdict. The per-axis table under the card is hidden in this image. The UI is Korean only for now.</sub>
+
 - The dashed circle is the baseline (radius 1) and the candidate is on a scale relative to it. Outward is better
   on all eight axes.
 - The upper half holds four performance axes (accuracy, stability, safety, decisiveness), the lower half four

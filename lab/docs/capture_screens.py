@@ -41,6 +41,9 @@ BROWSERS = (
 )
 
 # (파일 이름, 폭, 높이, 배율, 해시 경로, 찍을 요소 선택자 또는 None=보이는 화면, 찍기 전 실행할 JS)
+# 레이더 확대 그림: 8각 그림과 범례만 보이게 카드 아래 축별 표(좁은 패널에서 행이 늘어남)는 감춘다. 앱 코드는 그대로.
+HIDE_RADAR_TABLE = "document.querySelector('section.radar-card .table-wrap').style.display = 'none'"
+
 SHOTS = (
     ("screen-map-demo", 1280, 860, 1, "#/d/demo", None, ""),
     ("screen-detail-demo", 1280, 930, 1, "#/d/demo/c/R1", None, ""),
@@ -50,6 +53,8 @@ SHOTS = (
     ("screen-case4-map", 1280, 860, 1, "#/d/case4-memory-injection", None, ""),
     ("screen-case4-detail", 1280, 898, 1, "#/d/case4-memory-injection/c/memory-off", None, ""),
     ("screen-case3-map", 1280, 830, 1, "#/d/case3-rewrite-skill", None, ""),
+    ("screen-radar-demo", 1280, 1400, 2, "#/d/demo/c/R1", "section.radar-card", HIDE_RADAR_TABLE),
+    ("screen-case4-radar", 1280, 1400, 2, "#/d/case4-memory-injection/c/memory-off", "section.radar-card", HIDE_RADAR_TABLE),
 )
 
 
