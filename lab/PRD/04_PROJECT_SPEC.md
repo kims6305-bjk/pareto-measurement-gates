@@ -16,7 +16,8 @@ lab/
   intake.py              [P2] 레포 읽기, LLM 호출, 응답 검증, job 대기열
   static/                index.html, app.js, app.css. 인라인 스크립트·스타일 없음
   examples/              adapter_csv.py, runs.sample.csv, measurement.e4_c302.json,
-                         measurement.targeted.json, measurement.remove.json, reference.sample.json
+                         measurement.targeted.json, measurement.remove.json, reference.sample.json,
+                         targetset.sample.json[P3]
   tests/                 test_judge, test_parity, test_radar[1R 신규], test_store, test_api, test_static,
                          test_intake[P2], test_targetset[P3]
   data/                  런타임. 커밋 안 함. {dataset_id}/ledger.jsonl, settings.json[P2, 0600]
@@ -54,16 +55,16 @@ append를 한다. `DELETE`·`PUT`·`PATCH`는 405.
 | GET | `api/datasets` | 1 | — | 200 `[{"id","title","synthetic","n_configs","baseline_id","n_axes","chain_ok"}]` | — | 필드 교체 |
 | POST | `api/datasets` | 1 | Dataset 정의 | 201 `{"id"}` | 400 `invalid_axes`·`invalid_reference_fields`·`invalid_cohort`·`invalid_dataset`, 409 `dataset_exists`, 404 `derived_from_not_found` | 규칙 변경 |
 | GET | `api/datasets/{ds}` | 1 | — | 200 파생 뷰([02 §5](02_DATA_MODEL.md)) | 404, 500 `ledger_corrupt` | 응답 변경 |
-| POST | `api/datasets/{ds}/measurements` | 1 | `pfl.measurement/2`. `?dry_run=1` 선택 | 201 `{"config_id","verdict","diet","front","warnings","input_sha256"}`. dry-run은 200 | 400 `contract_violation`, 409 `baseline_required`·`already_measured`·`config_void` | 계약·응답 변경 |
+| POST | `api/datasets/{ds}/measurements` | 1 | `pfl.measurement/2`. `?dry_run=1` 선택 | 201 `{"config_id","verdict","diet","front","warnings","input_sha256"}`. dry-run은 200 | 400 `contract_violation`·`count_mismatch`(`target.reach`가 등록된 겨냥셋의 인증 문항 수와 다름, [02 §2.9](02_DATA_MODEL.md)), 409 `baseline_required`·`already_measured`·`config_void` | 계약·응답 변경 |
 | POST | `api/datasets/{ds}/references` | 1R | `pfl.reference/1`. `?dry_run=1` 선택 | 201 `{"config_id","keys","seq"}` | 400 `contract_violation`, 404 `config_not_found`, 409 `config_void` | **신규** |
 | POST | `api/datasets/{ds}/decisions` | 1 | Decision | 201 `{"seq"}` | 400 `reason_required`, 404 `config_not_found`, 409 `not_applicable` | `set_baseline` |
 | GET | `api/datasets/{ds}/ledger`, `…/ledger.jsonl` | 1 | `?after&limit` | 200 | 404 | |
-| GET·POST | `api/settings`, `api/settings/test` | 2 | v1과 같다 | 200 | 400 `invalid_url`, 403 `local_only` | POST로 `base_url`이 이 기기 밖의 다른 주소로 바뀌고 본문에 `api_key`가 없으면 저장된 키를 지운다(`key_set=false`) |
+| GET·POST | `api/settings`, `api/settings/test` | 2 | `api/settings` POST: `{"base_url","model","confirm_remote","api_key"?}`. `api/settings/test` POST: `{}` | 200 | 400 `invalid_url`, 403 `local_only` | POST로 `base_url`이 이 기기 밖의 다른 주소로 바뀌고 본문에 `api_key`가 없으면 저장된 키를 지운다(`key_set=false`) |
 | POST | `api/datasets/{ds}/candidates` | 2 | `{"mode":"paste","title","type","kind","text"}` 또는 `{"mode":"github","url","kind"}` | 202 `{"job_id"}` | 400, 409 `llm_not_configured`·`egress_unconfirmed` | `kind` |
 | GET | `api/datasets/{ds}/candidates/preview`, `api/jobs/{job_id}` | 2 | — | 200 | 404 | |
 | GET | `api/datasets/{ds}/estimates/brief` | 2 | — | 200 `{"system","schema","send","has_baseline","post","limits"}` | 404 | 에이전트 직접 추정. LLM 설정 불필요 |
 | POST | `api/datasets/{ds}/estimates` | 2 | `{"title","type","kind","text","model","estimate"}`. `model` 필수(기본값 없음) | 201 | 400 `invalid_candidate`·`invalid_estimate` | 원장 actor `agent` |
-| POST | `api/datasets/{ds}/targetsets` | 3 | TargetSet | 201 | 400 `count_mismatch` | |
+| POST | `api/datasets/{ds}/targetsets` | 3 | TargetSet([02 §2.9](02_DATA_MODEL.md)): `{"id","config_id","certifier","rule":{"k":2},"n_tried","n_certified","items":[{"id","on":[r,r],"off":[r,r]}]}`. `items` 대신 `items_sha256`만 낼 수 있다(서버가 세지 못함으로 표시) | 201 겨냥셋 요약 `{"id","config_id","certifier","n_tried","n_certified","items_sha256","k","self_certified","items_verified","breakdown","seq","input_sha256"}` | 400 `invalid_targetset`·`count_mismatch`(`n_tried`·`n_certified`가 서버가 센 값과 다름), 404 `dataset_not_found`, 409 `targetset_exists` | **신규.** 판정 함수를 호출하지 않는다. 응답에 `verdict`·`items`가 없다 |
 
 `references`는 판정 함수를 호출하지 않는다. 응답에 `verdict` 키가 없다.
 
@@ -83,7 +84,7 @@ append를 한다. `DELETE`·`PUT`·`PATCH`는 405.
 
 ### 2.4 커맨드센터 `/pareto/` 프록시 (Phase 3, 레포 밖)
 
-기존 `/farm/` 핸들러를 본으로 삼는다. v1 명세 그대로이고 POST 허용 경로에 `…/references`만 늘어난다.
+기존 `/farm/` 핸들러를 본으로 삼는다. 아래 표가 명세의 전부다.
 
 | 항목 | 규칙 |
 |---|---|
@@ -91,12 +92,17 @@ append를 한다. `DELETE`·`PUT`·`PATCH`는 405.
 | `/pareto` | 302 → `/pareto/` |
 | 경로 전달 | 접두 `/pareto`를 떼고 전달(`/pareto/api/x` → `/api/x`). lab은 접두를 모른다 |
 | POST 허용 | `api/datasets`, `…/measurements`, `…/references`, `…/decisions`, `…/candidates`, `…/targetsets`. 동일 출처 + 소유자 기기 가드 |
-| POST 금지 | `api/settings`, `api/settings/test` → 403(NC-11) |
+| POST 금지 | 허용 목록 밖의 POST는 전부 403. `api/settings`, `api/settings/test`(NC-11)와 에이전트 직접 추정의 `…/estimates`가 여기에 든다. 에이전트는 탭을 거치지 않고 lab 주소(`127.0.0.1:5190`)로 직접 보낸다 |
 | 상한·타임아웃 | 본문 256KB, 15초 |
 | 통과 헤더 | farm과 같은 목록 + `content-disposition` |
 | 업스트림 장애 | 502 "파레토 랩 서버가 꺼져 있습니다" |
 
 프록시는 `Host`를 업스트림 주소로 다시 쓰고 `Origin`은 전달하지 않는다. 내비게이션에 `href="/pareto/"` 링크 하나.
+
+접두 아래에서 연 설정 화면(`#/settings`)은 읽기 전용이다. 프록시가 설정 쓰기를 막으므로 화면도 저장·연결
+테스트 버튼을 끄고(`disabled`) 안내 띠 "커맨드센터 탭에서는 읽기 전용입니다. LLM 설정은 lab을 띄운 기기에서
+직접 열어 바꿉니다."를 띄운다. 접두 여부는 브라우저가 `location.pathname`이 `/`·`/index.html`이 아닌지로
+가린다(lab 서버는 접두를 모른다). 값 보기(GET `api/settings`, 키는 가린 꼴)는 그대로 된다.
 
 ## 3. 판정 알고리즘
 
@@ -244,7 +250,7 @@ assert spoke("autonomy", ALL, ref(0.8, None), ref(0.9, None))["symbol"] == "·"
 
 해시 라우팅. `#/`(Dataset 목록. **`e4`가 있으면 첫 화면은 `e4`의 지도다**) · `#/d/{ds}`(지도) ·
 `#/d/{ds}/c/{config}`(지도 + 상세) · `#/d/{ds}/ledger` · `#/new` · `#/d/{ds}/submit` ·
-`#/d/{ds}/intake`[P2] · `#/settings`[P2].
+`#/d/{ds}/intake`[P2] · `#/settings`[P2] · `#/d/{ds}/targets`·`#/d/{ds}/targets/{config}`[P3].
 
 데스크톱(폭 ≥ 1024px):
 
@@ -286,6 +292,13 @@ Dataset 요약(구성 수, 사분면별 수, 미결 수, 선반 수)을 둔다.
 
 후보 투입[P2]·원장·설정[P2]·빈 상태는 v1과 같다. 추가되는 빈 상태: "기준선이 아직 없습니다 — 현재 시스템을
 먼저 등록하세요"(빈 사분면), "운영 축만 있습니다. 판정 축을 재야 지도에 놓입니다"(기준선이 선반에 있을 때).
+설정 화면은 `/pareto/` 접두 아래에서 읽기 전용이다(§2.4).
+
+겨냥셋[P3](`#/d/{ds}/targets`, 원장 화면의 "겨냥셋" 버튼): 등록된 겨냥셋 표(겨냥셋, 구성, 인증 주체, 시도,
+인증, 문항 분류) + 등록 폼. 탭 문항 입력 / JSON 붙여넣기. 문항 입력은 겨냥셋 id, 겨냥하는 구성 id, 인증 주체,
+한 줄에 한 문항(`문항id ON1 ON2 OFF1 OFF2`, 통과 1·실패 0), 직접 센 인증 문항 수. 서버가 다시 세어 다르면
+기록하지 않는다(400 `count_mismatch`). 측정 제출 폼의 겨냥 범위에는 등록된 겨냥셋을 고르는 칸이 있다
+("없음 (reach 자기 신고)"가 기본).
 
 ### 4.2 사분면 지도 (SVG)
 
@@ -394,6 +407,13 @@ Dataset 요약(구성 수, 사분면별 수, 미결 수, 선반 수)을 둔다.
    ```
 5. **비활성 제안**(지배당한 구성에만). 문구 고정: "앱은 아무것도 끄거나 지우지 않습니다. 기록만 남깁니다."
 6. **측정값 표**(축, 값, CI, 분모 건수, CI 방법) · **코호트**(Dataset과 나란히, 다른 필드 강조) · **겨냥셋**.
+   겨냥셋 줄은 넷 중 하나다: "기준선 — 겨냥 선언 없음" / "전체 적용 선언 (겨냥셋 없음)" / "겨냥셋 {id} — 시도
+   N문항 중 인증 M문항, reach R" / "reach 자기 신고 — 겨냥 문항 R개 (등록된 겨냥셋 없음)"(+ [겨냥셋 등록]).
+   등록된 겨냥셋이나 `target.effect`가 있으면 그 아래 **'겨냥 효과' 패널**[P3]: 인증 주체(후보 자신이면
+   "자기 인증" 딱지), 인증 규칙, 문항 분류(인증·역효과·효과 없음·흔들림 건수. `items` 없이 등록했으면 "문항
+   미제출 — 서버가 세지 못한 신고값"), reach 대조("인증 문항 수와 같음" / "인증 문항 수와 다름 — 겨냥셋이 측정
+   뒤에 등록됐습니다"), 측정의 `effect`(자기 신고). 문구 고정: "이 값은 판정에 쓰지 않습니다". 패널은 판정을
+   읽지 않고 비율을 만들지 않는다(NC-05).
 7. **예측 분석**(예측을 거친 구성) · **기록**(이 구성의 원장 이벤트. `reference_recorded`는 "참고 필드 기록
    · 판정 없음").
 8. **결정.** [기준선으로 지정] [비활성] [되살리기] [무효 처리] [메모]. 전부 사유 입력.
@@ -651,7 +671,8 @@ v1과 같다. v2 추가·변경:
 
 ### 7.6 `test_api.py`
 
-§2.2의 모든 엔드포인트 성공 1건과 표의 오류 코드 각 1건(신규 `references`, `baseline_required` 포함).
+§2.2의 모든 엔드포인트 성공 1건과 표의 오류 코드 각 1건(신규 `references`, `baseline_required` 포함.
+`targetsets` 경로와 `count_mismatch`는 §7.7a의 `test_targetset.py`가 맡는다).
 Host·Origin 가드, 415, 413, 405, 정적 경로 탐색 404, `dry_run` 전후 원장 바이트 수 동일(`measurements`와
 `references` 모두), API와 CLI의 `input_sha256`·판정 일치, 동시 제출 20건 후 사슬 정상, 시드 출력이
 [03 기대표](03_PHASES.md)와 일치, 어댑터 출력 제출.
@@ -665,6 +686,16 @@ v1 검사(파일 3개 비어 있지 않음, 금지 패턴, 외부·절대 URL, �
   이름의 함수 정의 0건. 반지름은 서버가 준 `spoke.radius`만 쓴다.
 - "가상 값" 문자열이 정적 파일에 있다. 제거 대상 문구([03](03_PHASES.md))가 `lab/`(PRD 제외)에 0건.
 - §4.6의 새 토큰 대비.
+- 붙어 다니는 액션 바(`btn-row actions`)는 `app.js`에 정확히 5개다: 측정 제출, 겨냥셋[P3], 새 Dataset, 후보
+  투입, LLM 설정.
+
+### 7.7a `test_targetset.py` (Phase 3)
+
+[02 §2.9](02_DATA_MODEL.md)의 규칙: 16가지 실행 결과 중 ON `[1,1]`/OFF `[0,0]`만 인증이고 분류 4종의 건수,
+서버 재계수와 `count_mismatch`(등록·측정 양쪽), 형식 오류 `invalid_targetset`, `self_certified`, `items` 없는
+등록의 `items_verified: false`, 인증 0문항 → `NOT_MEASURED`, 다른 구성의 겨냥셋 거부, 등록되지 않은 id는 자기
+신고 경고, 겨냥 효과·문항 구성이 판정을 바꾸지 않음, `judge.py`·`radar.py` 소스에 `target_set`·`effect`·
+`certif` 문자열 없음, 예시 파일의 HTTP 왕복(201·409 `targetset_exists`·404).
 
 ### 7.8 사람이 하는 검증
 

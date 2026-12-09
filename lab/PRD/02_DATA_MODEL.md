@@ -169,12 +169,57 @@ AxisValue(판정 축 값):
 | `ADOPT` / `KEEP_ON_FRONT` / `REJECT` / `UNRESOLVED` | 추정: 채택 가능성 / 상충 가능성 / 탈락 가능성 / 미결 (예측 범위가 기준선과 겹침) |
 | 범위가 `null`인 축 있음 | 추정 불가 (일부 축 예측 없음) |
 
-### 2.9 Target과 TargetSet — v1과 같다
+### 2.9 Target과 TargetSet
 
-Target: `scope`(`"all"` \| `"targeted"`), `reach`(`targeted`면 필수, ≥ 0), `target_set_id?`, `effect?`
-(`{"n", "on_pass", "off_pass"}`, `n == reach`). TargetSet: `id`, `config_id`, `certifier`(`"oracle"` \|
-`"candidate"`), `rule {"k": 2}`, `n_tried`, `items?`, `n_certified`, `items_sha256`. 문항은 ON k회 모두 통과,
-OFF k회 모두 실패일 때만 인증된다(NC-05, NC-06). 문항 단위 검증은 Phase 3이다.
+**Target** (측정 계약의 `target` 블록). 모르는 필드는 400이다.
+
+| 필드 | 형 | 규칙 |
+|---|---|---|
+| `scope` | `"all"` \| `"targeted"` | 필수. `all`이면 `reach`·`effect`를 생략한다(있으면 400) |
+| `reach` | int ≥ 0 | `targeted`면 필수. 0이면 `NOT_MEASURED` |
+| `target_set_id?` | string | 구성 id와 같은 형식. 등록된 TargetSet을 가리키면 아래 "reach 대조"를 탄다 |
+| `effect?` | `{"n", "on_pass", "off_pass"}` | 셋 다 0 이상의 정수. `n == reach`, 통과 수 ≤ `n`. 자기 신고이고 표시만 한다 |
+
+**TargetSet** (`POST api/datasets/{id}/targetsets`, 원장 이벤트 `target_set_certified`). 모르는 필드는 400이다.
+
+| 필드 | 형 | 규칙 |
+|---|---|---|
+| `id`, `config_id` | string | 영문·숫자로 시작하는 영문·숫자·점·밑줄·하이픈 1~64자. `id`가 이미 있으면 409 `targetset_exists`(고치거나 지울 수 없다. 다시 인증했으면 새 id) |
+| `certifier` | `"oracle"` \| `"candidate"` | `candidate`면 요약의 `self_certified`가 `true`("자기 인증" 딱지) |
+| `rule` | `{"k": 2}` | 정확히 이 값(NC-06) |
+| `n_tried`, `n_certified` | int ≥ 0 | 제출자가 센 값. 서버가 센 값과 다르면 400 `count_mismatch` |
+| `items?` | `[{"id", "on": [r, r], "off": [r, r]}]` | 문항별 실행 결과. `id`는 1~120자이고 겹치면 안 된다. `on`·`off`는 통과 1·실패 0의 정수 2개씩(bool·그 밖의 값·길이 다름은 400). 2,000개 이하. 인증되지 않은 문항도 전부 싣는다 |
+| `items_sha256?` | 64자리 16진수 | `items`의 정규 JSON 해시. `items`가 있으면 생략할 수 있고(서버가 계산해 저장), 적었는데 다르면 400. `items`가 없으면 필수 |
+
+문항 분류는 4종이고 서버(`store.item_class`)가 정한다. **인증**만 `n_certified`에 센다(NC-05, NC-06).
+
+| 분류 | 키 | 조건 (k = 2) |
+|---|---|---|
+| 인증 | `certified` | ON `[1,1]`이고 OFF `[0,0]` |
+| 역효과 | `regression` | ON `[0,0]`이고 OFF `[1,1]` |
+| 효과 없음 | `no_effect` | ON과 OFF가 같고 한 값뿐(`[1,1]`/`[1,1]` 또는 `[0,0]`/`[0,0]`) |
+| 흔들림 | `noisy` | 그 밖 전부(한 번이라도 엇갈림) |
+
+- **문항을 낸 등록.** `n_tried`는 `len(items)`, `n_certified`는 서버가 센 인증 문항 수와 같아야 한다. 다르면
+  400 `count_mismatch`(`field`는 `n_tried` 또는 `n_certified`)이고 원장에 남지 않는다.
+- **`items` 없이 `items_sha256`만 낸 등록.** 받는다. 서버는 세지 못하므로 `n_certified > n_tried`만
+  `count_mismatch`로 막고, 요약에 `items_verified: false`, `breakdown: null`을 싣는다. 화면에는 "문항 미제출 —
+  서버가 세지 못한 신고값"으로 표시하고, 이 겨냥셋을 가리키는 측정에는 경고 "겨냥셋 문항이 제출되지 않아 인증
+  수를 서버가 세지 못했다"가 붙는다.
+- **요약**(응답, 뷰의 `target_sets[]`, 구성의 `target_set`). `id`, `config_id`, `certifier`, `n_tried`,
+  `n_certified`, `items_sha256`, `k`, `self_certified`, `items_verified`, `breakdown`(`{certified, regression,
+  no_effect, noisy}` 건수 또는 `null`), `seq`(뷰에는 `at`, 등록 응답에는 `input_sha256`도). 문항 원문은 싣지 않는다.
+
+**reach 대조** (측정 제출 때. 판정 함수 앞).
+
+| 측정의 `target` | 처리 |
+|---|---|
+| `targeted`이고 `target_set_id`가 등록된 겨냥셋 | `reach != n_certified` → 400 `count_mismatch`(`field: target.reach`). 그 겨냥셋의 `config_id`가 이 구성이 아니면 400 `contract_violation`. `self_certified`면 경고 "겨냥셋을 후보 자신이 인증했다 (self_certified)" |
+| `targeted`이고 `target_set_id`가 없거나 등록되지 않은 id | 거부하지 않는다. 경고 "reach 자기 신고 — 등록된 겨냥셋과 대조하지 않았다"가 응답 `warnings`에 붙는다 |
+| 측정보다 **늦게** 등록한 겨냥셋 | 등록을 거부하지 않고 이미 기록된 측정도 거슬러 검증하지 않는다. 구성의 `target_set.reach_matches`(`reach == n_certified`)로 대조 결과만 상세 패널에 보인다 |
+
+겨냥셋·문항 분류·`effect`는 '겨냥 효과' 패널에 보이기만 한다. 판정 축 값의 분모가 아니고 판정 함수
+(`judge.py`)에 들어가지 않는다(NC-05).
 
 ### 2.10 Verdict (v2)
 
@@ -266,6 +311,7 @@ pool = `status == "measured"`이고, 제출 당시 판정이 쌍별 4종 또는 
 | 참고 필드 값이 `null`이거나 키가 없음 | 정상. 그 축은 "미측정"으로 그린다. 판정과 무관하다 |
 | 참고 필드에 `n`·`collected_at`·`source` 없음, `simplicity`에 CI | 400 |
 | `reach`가 음수·실수·bool | 400 |
+| `reach`가 등록된 겨냥셋(`target_set_id`)의 인증 문항 수와 다름 | 400 `count_mismatch`(§2.9) |
 
 ### 3.4 판정 어휘 매핑
 
@@ -407,6 +453,7 @@ pool = `status == "measured"`이고, 제출 당시 판정이 쌍별 4종 또는 
 | 4.3에서 바꾼 부분 | 결과 |
 |---|---|
 | `"target": {"scope": "targeted", "reach": 0}` | `NOT_MEASURED` — 겨냥 문항 도달 0 |
+| `"target": {"scope": "targeted", "reach": 16, "target_set_id": "ts-x"}`, 등록된 `ts-x`의 인증 문항이 17개 | 400 `count_mismatch` |
 | `"no_false": null` 또는 키 생략, 또는 `ci` 없음 | `NOT_MEASURED` |
 | `"n_units": 150`, `fixed.model` 다름, `cohort` 생략 | `INCOMPARABLE` |
 | `"no_miss": {"value": 0.81, "ci": [0.82, 0.85]}` | 400 — value가 CI 밖 |
@@ -436,13 +483,19 @@ pool = `status == "measured"`이고, 제출 당시 판정이 쌍별 4종 또는 
               "on_front": true, "dominated_by": []},
      "radar": {"gain": 0.5, "title": "미결 · 성능 — · 운영 —", "perf": "—", "ops": "—", "spokes": []},
      "bubble": {"economy": null, "simplicity": null},
+     "target_set": null,
      "suggest_deactivate_by": []}
   ],
+  "target_sets": [],
   "ledger_head": {"seq": 4, "event_sha256": "<64 hex>", "chain_ok": true}
 }
 ```
 
 E4의 `radar.spokes`는 8개 모두 `state: "undeclared"`다.
+
+`target_sets`는 등록된 겨냥셋의 요약(§2.9)을 등록 순으로 담는다. 구성의 `target_set`은 그 구성의 측정이
+가리키는 겨냥셋의 요약에 `reach_matches`를 더한 것이고, 가리키는 겨냥셋이 없거나 등록되지 않았거나 다른
+구성의 것이면 `null`이다. 둘 다 표시용이다.
 
 ## 6. E4 원장 변환 매핑
 
@@ -481,6 +534,7 @@ E4의 `radar.spokes`는 8개 모두 `state: "undeclared"`다.
 | 항목 | 값 |
 |---|---|
 | Dataset당 구성 | 500개 |
+| Dataset당 겨냥셋 / 겨냥셋당 문항 | 500개 / 2,000개 |
 | 판정 축 / 참고 필드 선언 | 2~3개 / 0~8개 |
 | 요청 본문 | 256KB |
 | 원장 이벤트 한 줄 | 512KB |

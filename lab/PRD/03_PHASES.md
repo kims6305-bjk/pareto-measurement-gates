@@ -296,12 +296,22 @@ v2에서 달라지는 점: 예측 대상은 **판정 축 범위뿐**이다. 참�
 
 ## Phase 3 — 커맨드센터 탭, 겨냥셋 인증 보조, 3축 등각 뷰, 공개 준비
 
-- **3a. `/pareto/` 탭.** 레포 밖(커맨드센터 서버 파일)의 변경이다. 사람이 있는 세션에서 하고 그쪽 불변식
-  문서를 먼저 읽는다. 명세는 [04 §2.4](04_PROJECT_SPEC.md). POST 허용 경로에 `…/references`가 추가된다.
-- **3b. 겨냥셋 인증 보조.** TargetSet 등록 API와 화면, 문항 단위 재검증, '겨냥 효과' 패널(v1과 같다).
-- **3c. 3축 등각 뷰.** 8칸 표(Phase 1R)에 더해 등각 투영 큐브를 그린다. 판정 축이 3개인 Dataset이 실제로
-  생겼을 때만 한다([04 §4.4](04_PROJECT_SPEC.md)).
-- **3d. 공개 준비.** `lab/README.md` 확장, 예제 정리, 익명화 검사, 스크린샷. 루트 README의 문구 교체와
+상태(2026-12-09): **3a·3b·3d 완료, 3c 보류**(판정 축이 3개인 실제 Dataset이 없다).
+
+- **3a. `/pareto/` 탭 — 완료.** 레포 밖(커맨드센터 서버 파일)의 변경이다. 사람이 있는 세션에서 하고 그쪽
+  불변식 문서를 먼저 읽는다. 명세는 [04 §2.4](04_PROJECT_SPEC.md). POST 허용 경로는 `api/datasets`,
+  `…/measurements`, `…/references`, `…/decisions`, `…/candidates`, `…/targetsets`다. 그 밖의 POST(`api/settings`,
+  `api/settings/test`, 에이전트 직접 추정의 `…/estimates`)는 403이고, 에이전트는 lab 주소로 직접 보낸다.
+  접두 아래의 설정 화면은 읽기 전용이다(저장·연결 테스트 버튼을 끄고 안내 띠를 띄운다).
+- **3b. 겨냥셋 인증 보조 — 완료.** `POST api/datasets/{ds}/targetsets`와 겨냥셋 화면(`#/d/{ds}/targets`),
+  문항 단위 재검증, '겨냥 효과' 패널. 문항 형식 `items[{id, on[2], off[2]}]`, 문항 분류 4종(인증·역효과·효과
+  없음·흔들림), `items` 없이 `items_sha256`만 낸 등록은 "서버가 세지 못함" 표시, 측정의 `reach`가 등록된
+  겨냥셋의 인증 문항 수와 다르면 400 `count_mismatch`, 등록되지 않은 겨냥셋이면 경고 "reach 자기 신고 —
+  등록된 겨냥셋과 대조하지 않았다", 측정보다 늦게 등록한 겨냥셋은 거부하지 않고 패널에 대조 결과만 표시한다.
+  정본은 [02 §2.9](02_DATA_MODEL.md).
+- **3c. 3축 등각 뷰 — 보류.** 8칸 표(Phase 1R)에 더해 등각 투영 큐브를 그린다. 판정 축이 3개인 Dataset이
+  실제로 생겼을 때만 한다([04 §4.4](04_PROJECT_SPEC.md)). 지금은 그런 Dataset이 없어 만들지 않았다.
+- **3d. 공개 준비 — 완료.** `lab/README.md` 확장, 예제 정리, 익명화 검사, 스크린샷. 루트 README의 문구 교체와
   링크는 소유자의 동결 해제가 필요하다.
 
 ### 완료 검증
@@ -322,7 +332,8 @@ curl -s -o /dev/null -w "%{http_code}\n" -X POST -H "Content-Type: application/j
 제출 성공, 그 밖은 403. 설정 화면은 읽기 전용. 갤럭시 폰 세로에서 가로 스크롤 없음.
 
 **V3-3** `python3 -m unittest discover -s lab/tests -t lab -p "test_targetset.py" -v` → `OK`, 8개 이상.
-ON `[1,1]`/OFF `[0,0]`만 인증(NC-06), 인증 0문항 → `NOT_MEASURED`, `reach`가 서버가 센 수와 다르면 400,
+ON `[1,1]`/OFF `[0,0]`만 인증(NC-06), 인증 0문항 → `NOT_MEASURED`, `reach`가 서버가 센 수와 다르면 400
+`count_mismatch`,
 `certifier: "candidate"` → `self_certified: true`, 겨냥 효과 값이 판정에 영향 없음(NC-05).
 
 **V3-4** `python3 gate/scripts/anonymize_check.py` → 0건(스캔 파일 수 > 0 확인),
@@ -376,7 +387,7 @@ ON `[1,1]`/OFF `[0,0]`만 인증(NC-06), 인증 0문항 → `NOT_MEASURED`, `rea
 | `lab/store.py` | 계약 `/2`, 참고 필드, 기준선 | 예측 이벤트 | TargetSet 이벤트 |
 | `lab/server.py` | 데모 교체, `references`, CLI `reference` | 설정·투입·job 경로 | TargetSet 경로 |
 | `lab/intake.py` | — | 신규 | — |
-| `lab/static/*` | 사분면, 레이더, 8칸 표 | 투입·설정 화면 | 겨냥셋 화면, 등각 뷰 |
+| `lab/static/*` | 사분면, 레이더, 8칸 표 | 투입·설정 화면 | 겨냥셋 화면, 접두 아래 설정 읽기 전용. 등각 뷰는 보류(3c) |
 | `lab/examples/` | 계약 예시 4개, 어댑터, CSV | — | TargetSet 예시 |
 | `lab/tests/` | `test_radar` 신규, 4개 수정, `test_parity` 무변경 | `test_intake` | `test_targetset` |
 | `lab/README.md` | 문구 교체 | — | 공개용으로 확장 |
